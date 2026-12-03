@@ -13,13 +13,18 @@ Desde el celular o la laptop, en `/admin/`:
 
 - **Prendas**: subir fotos (frente y espalda), nombre, categoría, precio en COP, precio
   anterior (oferta), color, tallas con unidades, etiqueta «Nuevo», visible/oculta, ordenar, eliminar.
+- **Pedidos**: cada mensaje de WhatsApp trae un enlace privado (`/admin/#pedido=…`) que solo
+  se abre con tu clave. Muestra el pedido con los **precios reales del catálogo** (el texto del
+  mensaje se puede editar; el enlace no lleva precios). «Aceptar pedido» aparta el stock (si una
+  prenda se agota se oculta sola) y queda **Por pagar → Pagado → Enviado**; «Cancelar» devuelve
+  el stock. El registro está en `data/pedidos.json` y no guarda nombres, teléfonos ni direcciones.
 - **Ofertas**: campaña (frase + fecha de cierre; la cinta se pone roja con cuenta regresiva y
   se apaga sola al terminar), descuento rápido por categoría (%), y cupones (% o valor fijo,
   compra mínima, vencimiento). El código del cupón no queda visible en la página pública:
   solo se guarda su huella, así que anótalo al crearlo.
 - **Categorías**: crear (ej. Camisetas), renombrar, ordenar, tallas sugeridas.
-- **Tienda**: nombre, número de WhatsApp para pedidos y frases de la cinta.
-- **Respaldos**: las últimas 5 versiones del catálogo; «Restaurar» vuelve a cualquiera.
+- **Tienda**: nombre, número de WhatsApp para pedidos, frases de la cinta y **Respaldos** (las
+  últimas 5 versiones del catálogo; «Restaurar» vuelve a cualquiera).
 
 Los cambios quedan en borrador hasta tocar **Publicar**: ahí se suben a GitHub en un solo
 commit y la tienda se actualiza en ~1 minuto.

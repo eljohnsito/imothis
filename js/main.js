@@ -2,7 +2,7 @@ import { CONFIG, money } from './config.js';
 import { loadCatalog, storefront } from './data/repository.js';
 import {
   stockOf, totalStock, isNew, discountPct, isOnSale, saleLive,
-  findCoupon, couponDiscount, couponExpired, normalizeCode,
+  findCoupon, couponDiscount, couponExpired, normalizeCode, newOrderId, encodeOrder,
 } from './data/schema.js';
 import { createRack } from './rack.js';
 import { cart } from './cart.js';
@@ -546,7 +546,14 @@ function checkout() {
   const sums = discount
     ? [`Subtotal: ${money.format(subtotal)}`, `Cupón ${applied.code}: −${money.format(discount)}`]
     : [];
-  const text = [`Hola ${name}, quiero hacer este pedido:`, ...lines, ...sums,
-    `Total: ${money.format(subtotal - discount)}`].join('\n');
+  // Enlace privado para la tienda: el panel recalcula el pedido con los
+  // precios reales (el texto de arriba lo puede editar cualquiera).
+  const order = {
+    id: newOrderId(), t: Date.now(), coupon: applied?.code ?? '',
+    items: cart.items.map(i => ({ productId: i.productId, size: i.size, qty: i.qty })),
+  };
+  const link = new URL(`admin/#pedido=${encodeOrder(order)}`, location.href).href;
+  const text = [`Hola ${name}, quiero hacer este pedido (#${order.id}):`, ...lines, ...sums,
+    `Total: ${money.format(subtotal - discount)}`, '', `Pedido #${order.id} (uso de la tienda): ${link}`].join('\n');
   window.open(`https://wa.me/${phone}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
 }

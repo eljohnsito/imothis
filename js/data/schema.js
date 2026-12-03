@@ -94,6 +94,38 @@ export function normalizeCatalog(raw = {}) {
   };
 }
 
+// ---------- Registro de pedidos (data/pedidos.json, lo usa solo el panel) ----------
+// No guarda nombres, teléfonos ni direcciones: el repositorio es público.
+// Esos datos se quedan en el chat de WhatsApp.
+export const ORDERS_PATH = 'data/pedidos.json';
+export const ORDERS_KEEP = 300;
+export const ORDER_STATUS = {
+  pendiente: 'Por pagar',
+  pagado: 'Pagado',
+  enviado: 'Enviado',
+  cancelado: 'Cancelado',
+};
+
+export function normalizeOrders(raw = {}) {
+  return {
+    orders: (raw.orders ?? []).filter(o => o?.id).map(o => ({
+      id: String(o.id),
+      t: o.t ?? null,
+      at: o.at ?? null,
+      status: ORDER_STATUS[o.status] ? o.status : 'pendiente',
+      items: (o.items ?? []).map(i => ({
+        productId: String(i.productId), name: String(i.name ?? ''), size: String(i.size),
+        qty: Math.max(1, Math.floor(Number(i.qty) || 1)), price: Math.max(0, Math.round(Number(i.price) || 0)),
+      })),
+      coupon: o.coupon ?? '',
+      discount: Math.max(0, Math.round(Number(o.discount) || 0)),
+      total: Math.max(0, Math.round(Number(o.total) || 0)),
+      hidden: Array.isArray(o.hidden) ? o.hidden.map(String) : [],
+      history: Array.isArray(o.history) ? o.history : [],
+    })).slice(-ORDERS_KEEP),
+  };
+}
+
 // Devuelve { campo: 'mensaje' }. Objeto vacío = válido.
 export function validateProduct(p, categories = []) {
   const errors = {};
@@ -153,6 +185,44 @@ export function findCoupon(coupons, code, now = Date.now()) {
   if (!c || !c.active) return { error: 'Ese código no es válido' };
   if (couponExpired(c, now)) return { error: 'Ese cupón ya venció' };
   return { coupon: c };
+}
+
+// ---------- Pedidos ----------
+// El enlace del pedido lleva solo QUÉ se pidió (prenda, talla, cantidad,
+// cupón), nunca precios: el panel los calcula con el catálogo real, así que
+// editar el mensaje de WhatsApp no cambia lo que se cobra.
+// order = { id, t, items: [{ productId, size, qty }], coupon }
+export function newOrderId() {
+  const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  return Array.from({ length: 6 }, () => abc[Math.floor(Math.random() * abc.length)]).join('');
+}
+
+export function encodeOrder(order) {
+  const json = JSON.stringify({
+    v: 1, id: order.id, t: order.t, c: order.coupon || undefined,
+    i: order.items.map(i => [i.productId, i.size, i.qty]),
+  });
+  let bin = '';
+  for (const b of new TextEncoder().encode(json)) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+export function decodeOrder(str) {
+  try {
+    const bin = atob(String(str).replace(/-/g, '+').replace(/_/g, '/'));
+    const o = JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, ch => ch.charCodeAt(0))));
+    if (o?.v !== 1 || !o.id || !Array.isArray(o.i)) return null;
+    return {
+      id: String(o.id).slice(0, 12),
+      t: Number(o.t) || null,
+      coupon: o.c ? normalizeCode(o.c) : '',
+      items: o.i.slice(0, 50).map(([productId, size, qty]) => ({
+        productId: String(productId), size: String(size), qty: Math.max(1, Math.min(99, Math.floor(Number(qty) || 1))),
+      })),
+    };
+  } catch {
+    return null;
+  }
 }
 
 export const couponDiscount = (c, subtotal) => {

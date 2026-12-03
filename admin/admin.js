@@ -2,6 +2,8 @@ import { CONFIG, money } from '../js/config.js';
 import {
   normalizeCatalog, normalizeProduct, normalizeCoupon, validateProduct, uniqueId, slugify, DEFAULT_SIZES,
   discountPct, isOnSale, saleLive, applyPct, normalizeCode, couponHash, codeHint, couponExpired,
+  decodeOrder, findCoupon, couponDiscount, stockOf, totalStock,
+  normalizeOrders, ORDERS_PATH, ORDER_STATUS,
 } from '../js/data/schema.js';
 import { GitHub } from './github.js';
 import { prepareImage } from './images.js';
@@ -28,6 +30,10 @@ const S = {
   backups: null,
   bulk: { cat: 'all', pct: 20 }, // descuento rápido
   couponForm: null,              // cupón en creación
+  order: null,                   // pedido abierto (desde el enlace de WhatsApp o la lista)
+  orderFromLink: false,
+  orders: { orders: [] },        // registro de pedidos (data/pedidos.json)
+  ordersFilter: 'activos',
 };
 
 // Los códigos de cupón solo se guardan en claro en ESTE dispositivo, para que
@@ -82,6 +88,7 @@ const ICONS = {
   x: 'M6 6l12 12M18 6 6 18',
   ext: 'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6',
   tag: 'M3 12V4h8l10 10-8 8-10-10ZM7.5 7.5h.01',
+  box: 'M3 7.5 12 3l9 4.5v9L12 21l-9-4.5v-9ZM3 7.5l9 4.5 9-4.5M12 12v9',
   store: 'M4 10v10h16V10M3 10l2-6h14l2 6ZM9 20v-5h6v5',
 };
 function icon(name, size = 20) {
@@ -135,9 +142,23 @@ window.addEventListener('beforeunload', e => {
   if (isDirty()) { e.preventDefault(); e.returnValue = ''; }
 });
 
+// Enlace de pedido: .../admin/#pedido=<código>
+function readOrderFromHash() {
+  const m = location.hash.match(/pedido=([\w-]+)/);
+  S.order = m ? decodeOrder(m[1]) : null;
+  S.orderFromLink = !!S.order;
+  if (m && !S.order) toast('Este enlace de pedido está incompleto o dañado.', 4000);
+}
+
+window.addEventListener('hashchange', () => {
+  readOrderFromHash();
+  if (S.order && S.draft) { S.view = 'order'; window.scrollTo(0, 0); render(); }
+});
+
 boot();
 
 async function boot() {
+  readOrderFromHash();
   const token = store.get(TOKEN_KEY);
   if (!token) { renderLogin(); return; }
   await connect(token);
@@ -151,6 +172,7 @@ async function connect(token) {
     S.gh = gh;
     store.set(TOKEN_KEY, token.trim());
     await loadRemote();
+    if (S.order) S.view = 'order';
     render();
   } catch (e) {
     store.del(TOKEN_KEY);
@@ -165,7 +187,19 @@ async function loadRemote() {
   S.draft = clone(S.base);
   S.pending.clear();
   S.backups = null;
+  S.orders = await loadOrders();
 }
+
+async function loadOrders() {
+  try {
+    return normalizeOrders(JSON.parse(await S.gh.readText(ORDERS_PATH)));
+  } catch (e) {
+    if (e.status === 404) return normalizeOrders({});
+    throw e;
+  }
+}
+
+const activeOrders = () => S.orders.orders.filter(o => o.status === 'pendiente' || o.status === 'pagado');
 
 function renderLogin(error) {
   const tokenUrl = 'https://github.com/settings/personal-access-tokens/new';
@@ -173,6 +207,7 @@ function renderLogin(error) {
     h('div', {},
       h('div', { class: 'kicker' }, 'Panel de la tienda'),
       h('h1', { class: 'display' }, 'ImOthis')),
+    S.order && h('p', { class: 'notice' }, `Pedido #${S.order.id}: este enlace es solo para la tienda. Entra con tu clave para verlo.`),
     h('p', { class: 'muted' }, 'Pega tu clave de GitHub para administrar las prendas. Se guarda solo en este dispositivo.'),
     error && h('p', { class: 'error' }, error),
     h('form', {
@@ -207,7 +242,9 @@ function logout() {
 function render() {
   const views = {
     products: viewProducts, sales: viewSales, categories: viewCategories, store: viewStore, backups: viewBackups,
+    order: viewOrder, orders: viewOrders,
   };
+  if (S.view === 'order' && !S.order) S.view = 'products';
   const y = window.scrollY;
   app.replaceChildren(
     h('header', { class: 'top' },
@@ -235,13 +272,17 @@ function go(view) {
 function nav() {
   const tabs = [
     ['products', 'Prendas', 'shirt'],
+    ['orders', 'Pedidos', 'box'],
     ['sales', 'Ofertas', 'tag'],
     ['categories', 'Categorías', 'grid'],
     ['store', 'Tienda', 'store'],
-    ['backups', 'Respaldos', 'history'],
   ];
+  const current = S.view === 'order' ? 'orders' : S.view === 'backups' ? 'store' : S.view;
+  const active = activeOrders().length;
   return h('nav', { class: 'nav' }, tabs.map(([id, label, ic]) =>
-    h('button', { 'aria-current': S.view === id ? 'page' : null, onclick: () => go(id) }, icon(ic, 22), label)));
+    h('button', { 'aria-current': current === id ? 'page' : null, onclick: () => go(id) },
+      h('span', { class: 'nav-ico' }, icon(ic, 22), id === 'orders' && active ? h('i', { class: 'nav-badge' }, active) : null),
+      label)));
 }
 
 function refreshBar() {
@@ -259,7 +300,7 @@ function refreshBar() {
         h('div', { class: 'txt' }, 'Publicando…', h('small', {}, 'Subiendo fotos y catálogo'))]
       : [h('div', { class: 'txt' }, 'Cambios sin publicar', h('small', {}, 'Solo los ves tú hasta publicar')),
         h('button', { class: 'btn btn-ghost btn-sm', onclick: discard }, 'Descartar'),
-        h('button', { class: 'btn btn-primary btn-sm', onclick: publish }, 'Publicar')],
+        h('button', { class: 'btn btn-primary btn-sm', onclick: () => publish() }, 'Publicar')],
   ));
 }
 
@@ -815,6 +856,9 @@ function viewStore() {
             class: 'input', value: st.storeName, maxlength: 30,
             oninput: e => { st.storeName = e.target.value; refreshBar(); },
           }))),
+      h('button', { class: 'backup', onclick: () => go('backups') },
+        h('div', {}, h('b', {}, 'Respaldos del catálogo'), h('small', {}, `Las últimas ${CONFIG.catalogBackups} versiones, por si algo sale mal`)),
+        icon('history', 20)),
     ),
   );
 }
@@ -879,18 +923,295 @@ function renamePendingPhotos() {
   }
 }
 
-// ---------- Publicar ----------
-async function publish() {
+// ---------- Pedido (desde el enlace de WhatsApp) ----------
+// Los precios salen del catálogo, no del mensaje: eso es lo que se cobra.
+function orderLines(order) {
+  return order.items.map(it => {
+    const p = S.draft.products.find(x => x.id === it.productId);
+    const sizeExists = !!p?.sizes.some(s => s.label === it.size);
+    return { ...it, p, sizeExists, stock: p ? stockOf(p, it.size) : 0 };
+  });
+}
+
+function orderTotals(order, lines) {
+  const subtotal = lines.reduce((n, l) => n + (l.p ? l.p.price * l.qty : 0), 0);
+  let discount = 0, couponMsg = '';
+  if (order.coupon) {
+    const { coupon, error } = findCoupon(S.draft.coupons, order.coupon);
+    if (error) couponMsg = `${error}: no se aplica`;
+    else if (subtotal < coupon.minTotal) couponMsg = `Pide mínimo ${money.format(coupon.minTotal)}: no se aplica`;
+    else {
+      discount = couponDiscount(coupon, subtotal);
+      couponMsg = coupon.type === 'percent' ? `${coupon.value}% de descuento` : `${money.format(coupon.value)} de descuento`;
+    }
+  }
+  return { subtotal, discount, total: subtotal - discount, couponMsg };
+}
+
+const fmtDateTime = ms => new Date(ms).toLocaleString('es-CO', { dateStyle: 'medium', timeStyle: 'short' });
+
+// Pedido abierto: si ya está en el registro se muestra su estado; si no
+// (recién llegado por WhatsApp), se revisa contra el catálogo para aceptarlo.
+function viewOrder() {
+  const rec = S.orders.orders.find(r => r.id === S.order.id);
+  return rec ? viewOrderRecord(rec) : viewOrderCheck(S.order);
+}
+
+function orderHead(id, pill) {
+  return h('div', { class: 'view-head' },
+    h('h2', { class: 'display' }, 'Pedido'),
+    h('div', { class: 'order-head' }, h('span', { class: 'order-id' }, `#${id}`), pill));
+}
+
+const statusPill = st => h('span', { class: `pill st-${st}` }, ORDER_STATUS[st]);
+
+function viewOrderCheck(o) {
+  const lines = orderLines(o);
+  const t = orderTotals(o, lines);
+  const units = lines.filter(l => l.p && l.sizeExists).reduce((n, l) => n + l.qty, 0);
+  const endsAt = S.draft.settings.sale.endsAt ? Date.parse(S.draft.settings.sale.endsAt) : 0;
+  const saleEndedSince = o.t && endsAt > o.t && endsAt < Date.now();
+
+  const problem = l => {
+    if (!l.p) return 'Esta prenda ya no está en el catálogo';
+    if (!l.sizeExists) return `La talla ${l.size} ya no existe`;
+    if (l.stock <= 0) return `Sin unidades en talla ${l.size}`;
+    if (l.stock < l.qty) return `Solo queda${l.stock === 1 ? '' : 'n'} ${l.stock} en talla ${l.size}`;
+    if (!l.p.published) return 'Está oculta en la tienda';
+    return null;
+  };
+
+  return h('section', {},
+    orderHead(o.id, h('span', { class: 'pill is-new' }, 'Nuevo')),
+    o.t && h('p', { class: 'intro' }, `Hecho el ${fmtDateTime(o.t)}`),
+    h('div', { class: 'stack' },
+      h('div', { class: 'card' },
+        lines.map(l => {
+          const issue = problem(l);
+          return orderLine(l.p, l.p?.name ?? l.productId, l.size, l.qty, l.p ? l.p.price * l.qty : null,
+            issue ? h('small', { class: 'warn' }, issue) : h('small', { class: 'ok' }, `Hay ${l.stock} en talla ${l.size}`));
+        })),
+      orderSumCard(t.subtotal, o.coupon, t.discount, t.couponMsg, t.total,
+        'Cobra este total, no el del mensaje: aquí los precios salen de tu catálogo y nadie los puede editar.',
+        saleEndedSince && h('p', { class: 'warn' }, 'La campaña de ofertas terminó después de este pedido: si una prenda volvió a su precio normal, decide si le respetas el de oferta.')),
+      h('button', { class: 'btn btn-primary btn-block', disabled: !units || S.busy, onclick: () => acceptOrder(o) }, 'Aceptar pedido'),
+      h('p', { class: 'photo-help', style: 'margin:0;text-align:center' }, 'Aparta las prendas (descuenta del stock) y queda «Por pagar» en Pedidos. Si una prenda se queda sin unidades, se oculta de la tienda.'),
+      h('button', { class: 'btn btn-ghost btn-block', onclick: closeOrder }, 'Ahora no'),
+    ),
+  );
+}
+
+function viewOrderRecord(r) {
+  const steps = ['pendiente', 'pagado', 'enviado'];
+  const reached = steps.indexOf(r.status);
+  const when = st => r.history.filter(x => x.status === st).pop()?.at;
+  const next = { pendiente: ['pagado', 'Ya pagó ✓'], pagado: ['enviado', 'Marcar enviado'] }[r.status];
+
+  return h('section', {},
+    orderHead(r.id, statusPill(r.status)),
+    h('p', { class: 'intro' }, [r.t && `Hecho el ${fmtDateTime(r.t)}`, r.at && `aceptado el ${fmtDateTime(Date.parse(r.at))}`].filter(Boolean).join(' · ')),
+    r.status === 'cancelado'
+      ? h('div', { class: 'banner is-off' }, h('b', {}, 'Cancelado'), h('span', {}, 'Las prendas volvieron al stock.'))
+      : h('ol', { class: 'steps' }, steps.map((st, i) => h('li', { class: i <= reached ? 'is-done' : '' },
+        h('b', {}, ORDER_STATUS[st]), when(st) && h('small', {}, fmtDateTime(Date.parse(when(st))))))),
+    h('div', { class: 'stack' },
+      h('div', { class: 'card' },
+        r.items.map(i => {
+          const p = S.draft.products.find(x => x.id === i.productId);
+          return orderLine(p, i.name, i.size, i.qty, i.price * i.qty, null);
+        })),
+      orderSumCard(r.items.reduce((n, i) => n + i.price * i.qty, 0), r.coupon, r.discount, '', r.total,
+        r.status === 'pendiente' ? 'Antes de marcarlo pagado, revisa en tu app del banco que la plata llegó. No te fíes de capturas.' : null),
+      next && h('button', { class: 'btn btn-primary btn-block', disabled: S.busy, onclick: () => setOrderStatus(r, next[0]) }, next[1]),
+      (r.status === 'pendiente' || r.status === 'pagado') && h('button', {
+        class: 'btn btn-danger btn-block', disabled: S.busy, onclick: () => cancelOrder(r),
+      }, 'Cancelar pedido (devuelve el stock)'),
+      h('button', { class: 'btn btn-ghost btn-block', onclick: closeOrder }, 'Ver todos los pedidos'),
+    ),
+  );
+}
+
+function orderLine(p, name, size, qty, price, note) {
+  return h('div', { class: 'order-line' },
+    p ? h('img', { class: 'thumb', src: imgSrc(p.colors[0].images.front), alt: '' }) : h('div', { class: 'thumb' }),
+    h('div', { class: 'order-txt' },
+      h('b', {}, name),
+      h('small', {}, `Talla ${size} · ${qty} unidad${qty === 1 ? '' : 'es'}`),
+      note),
+    h('span', { class: 'order-price' }, price == null ? '—' : money.format(price)));
+}
+
+function orderSumCard(subtotal, coupon, discount, couponMsg, total, help, extra) {
+  return h('div', { class: 'card order-sum' },
+    coupon ? h('div', { class: 'sum' }, h('span', {}, 'Subtotal'), h('span', {}, money.format(subtotal))) : null,
+    coupon && h('div', { class: `sum${discount ? ' is-sale' : ' is-bad'}` },
+      h('span', {}, `Cupón ${coupon}`, couponMsg && h('small', {}, couponMsg)),
+      h('span', {}, discount ? `−${money.format(discount)}` : '$ 0')),
+    h('div', { class: 'sum total' }, h('span', {}, 'Total a cobrar'), h('span', {}, money.format(total))),
+    help && h('p', { class: 'photo-help', style: 'margin:0' }, help),
+    extra);
+}
+
+function closeOrder() {
+  if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+  S.order = null;
+  S.orderFromLink = false;
+  go('orders');
+}
+
+function openOrder(id) {
+  S.order = { id };
+  S.orderFromLink = false;
+  S.view = 'order';
+  window.scrollTo(0, 0);
+  render();
+}
+
+// Aceptar: aparta las prendas (stock) y crea el registro «Por pagar».
+async function acceptOrder(o) {
   if (S.busy) return;
+  try {
+    S.orders = await loadOrders(); // por si ya lo aceptaste desde otro dispositivo
+  } catch (e) { toast(e.message, 4000); return; }
+  if (S.orders.orders.some(r => r.id === o.id)) { render(); toast('Este pedido ya estaba aceptado.'); return; }
+
+  const lines = orderLines(o).filter(l => l.p && l.sizeExists);
+  if (!lines.length) return;
+  const t = orderTotals(o, lines);
+  const units = lines.reduce((n, l) => n + l.qty, 0);
+  const short = lines.filter(l => l.stock < l.qty);
+  const msg = [
+    `¿Aceptar el pedido #${o.id} por ${money.format(t.total)}?`,
+    `Se apartan ${units} unidad${units === 1 ? '' : 'es'} del stock y queda «Por pagar».`,
+    short.length ? `\nOjo: no hay stock suficiente de ${short.map(l => `${l.p.name} (${l.size})`).join(', ')}.` : '',
+    isDirty() ? '\nTambién se publicarán los otros cambios que tienes sin publicar.' : '',
+  ].join('\n');
+  if (!confirm(msg)) return;
+
+  const before = clone(S.draft);
+  const hidden = [];
+  for (const l of lines) {
+    const s = l.p.sizes.find(x => x.label === l.size);
+    s.stock = Math.max(0, s.stock - l.qty);
+  }
+  for (const p of new Set(lines.map(l => l.p))) {
+    if (totalStock(p) === 0 && p.published) { p.published = false; hidden.push(p.id); }
+  }
+  const now = new Date().toISOString();
+  const record = {
+    id: o.id, t: o.t, at: now, status: 'pendiente',
+    items: lines.map(l => ({ productId: l.p.id, name: l.p.name, size: l.size, qty: l.qty, price: l.p.price })),
+    coupon: o.coupon && t.discount ? o.coupon : '', discount: t.discount, total: t.total,
+    hidden, history: [{ status: 'pendiente', at: now }],
+  };
+
+  const ok = await publish(`Pedido #${o.id} aceptado (${units} unidad${units === 1 ? '' : 'es'})`, {
+    backup: false,
+    orders: list => { if (!list.some(r => r.id === o.id)) list.push(record); },
+  });
+  if (!ok) { S.draft = before; render(); return; } // no se descontó nada: se puede reintentar
+  toast(hidden.length ? 'Pedido aceptado ✓ Una prenda se agotó y ya no aparece.' : 'Pedido aceptado ✓ Stock apartado.', 3500);
+}
+
+// Cambiar estado (Pagado / Enviado): solo toca el registro, no el catálogo.
+async function setOrderStatus(r, status) {
+  if (S.busy) return;
+  S.busy = true;
+  refreshBar();
+  try {
+    const fresh = await loadOrders();
+    const x = fresh.orders.find(o => o.id === r.id);
+    if (!x) throw new Error('No encontré ese pedido en el registro.');
+    x.status = status;
+    x.history.push({ status, at: new Date().toISOString() });
+    await S.gh.commit(`Pedido #${r.id}: ${ORDER_STATUS[status].toLowerCase()}`,
+      [{ path: ORDERS_PATH, text: `${JSON.stringify(fresh, null, 2)}\n` }]);
+    S.orders = fresh;
+    toast(`Pedido #${r.id}: ${ORDER_STATUS[status]} ✓`);
+  } catch (e) {
+    toast(`No se pudo guardar: ${e.message}`, 5000);
+  } finally {
+    S.busy = false;
+    render();
+  }
+}
+
+// Cancelar: devuelve el stock y vuelve a mostrar lo que se ocultó por agotarse.
+async function cancelOrder(r) {
+  if (S.busy || !confirm(`¿Cancelar el pedido #${r.id}? Las prendas vuelven al stock.`)) return;
+  const before = clone(S.draft);
+  for (const i of r.items) {
+    const p = S.draft.products.find(x => x.id === i.productId);
+    const s = p?.sizes.find(x => x.label === i.size);
+    if (s) s.stock += i.qty;
+    if (p && r.hidden.includes(p.id) && !p.published && totalStock(p) > 0) p.published = true;
+  }
+  const ok = await publish(`Pedido #${r.id} cancelado (stock devuelto)`, {
+    backup: false,
+    orders: list => {
+      const x = list.find(o => o.id === r.id);
+      if (x) { x.status = 'cancelado'; x.history.push({ status: 'cancelado', at: new Date().toISOString() }); }
+    },
+  });
+  if (!ok) { S.draft = before; render(); return; }
+  toast('Pedido cancelado. Stock devuelto.');
+}
+
+// ---------- Pedidos (lista) ----------
+function viewOrders() {
+  const all = [...S.orders.orders].reverse();
+  const filters = [
+    ['activos', 'Por atender', o => o.status === 'pendiente' || o.status === 'pagado'],
+    ['todos', 'Todos', () => true],
+    ['enviado', 'Enviados', o => o.status === 'enviado'],
+    ['cancelado', 'Cancelados', o => o.status === 'cancelado'],
+  ];
+  const [, , test] = filters.find(f => f[0] === S.ordersFilter) ?? filters[0];
+  const list = all.filter(test);
+  const toCollect = activeOrders().filter(o => o.status === 'pendiente').reduce((n, o) => n + o.total, 0);
+
+  return h('section', {},
+    h('div', { class: 'view-head' },
+      h('h2', { class: 'display' }, 'Pedidos'),
+      h('span', { class: 'count' }, toCollect ? `${money.format(toCollect)} por cobrar` : `${all.length} en total`)),
+    h('p', { class: 'intro' }, 'Llegan al tocar el enlace del mensaje de WhatsApp y aceptarlos. Aquí no se guardan nombres, teléfonos ni direcciones: esos datos quedan en tu chat.'),
+    h('div', { class: 'chips' }, filters.map(([id, label, f]) =>
+      h('button', { class: 'chip', 'aria-pressed': String(S.ordersFilter === id), onclick: () => { S.ordersFilter = id; render(); } },
+        label, id !== 'todos' ? ` · ${all.filter(f).length}` : ''))),
+    list.length
+      ? h('ul', { class: 'list' }, list.map(o => {
+        const units = o.items.reduce((n, i) => n + i.qty, 0);
+        const first = S.draft.products.find(p => p.id === o.items[0]?.productId);
+        return h('li', { class: 'item' },
+          h('button', { class: 'item-main', onclick: () => openOrder(o.id), 'aria-label': `Pedido ${o.id}` },
+            first ? h('img', { class: 'thumb', src: imgSrc(first.colors[0].images.front), alt: '', loading: 'lazy' }) : h('div', { class: 'thumb' }),
+            h('div', { class: 'item-text' },
+              h('div', { class: 'item-name' }, `#${o.id}`),
+              h('div', { class: 'item-sub' }, `${units} prenda${units === 1 ? '' : 's'} · ${money.format(o.total)}`),
+              h('div', { class: 'item-sub' }, o.t ? fmtDateTime(o.t) : ''))),
+          h('div', { class: 'item-side' }, statusPill(o.status)));
+      }))
+      : h('div', { class: 'empty' }, S.orders.orders.length ? 'Nada por aquí.' : 'Aún no hay pedidos.', h('br'),
+        'Cuando un cliente pida por WhatsApp, toca el enlace del mensaje.'),
+  );
+}
+
+// ---------- Publicar ----------
+// opts.orders: función que modifica el registro de pedidos (se lee fresco y se
+//              sube en el mismo commit que el catálogo).
+// opts.backup: false para ventas/cancelaciones, así los 5 respaldos quedan
+//              para tus ediciones (igual todo queda en el historial de GitHub).
+async function publish(message, opts = {}) {
+  if (S.busy) return false;
   const bad = S.draft.products.find(p => Object.keys(validateProduct(p, S.draft.categories)).length);
   if (bad) {
     toast(`Revisa «${bad.name || 'Sin nombre'}»: ${Object.values(validateProduct(bad, S.draft.categories))[0]}`, 4000);
-    return;
+    return false;
   }
   S.draft.settings.marquee = S.draft.settings.marquee.filter(t => t.trim());
   S.draft.settings.sale.title = S.draft.settings.sale.title.trim() || 'Temporada de ofertas';
   if (S.draft.settings.sale.active && !saleLive(S.draft.settings)
-    && !confirm('La fecha de cierre de la campaña ya pasó, así que no se verá. ¿Publicar igual?')) return;
+    && !confirm('La fecha de cierre de la campaña ya pasó, así que no se verá. ¿Publicar igual?')) return false;
 
   S.busy = true;
   refreshBar();
@@ -898,7 +1219,7 @@ async function publish() {
     const remote = await S.gh.readText(CONFIG.catalogPath);
     if (remote !== S.baseRaw
       && !confirm('El catálogo cambió desde otro dispositivo. Si publicas, se reemplaza por tu versión. ¿Continuar?')) {
-      return;
+      return false;
     }
 
     renamePendingPhotos();
@@ -907,26 +1228,38 @@ async function publish() {
     for (const [path, blob] of S.pending) if (used.has(path)) files.push({ path, blob });
 
     // respaldo de la versión que se reemplaza + limpiar los más viejos
-    const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-    files.push({ path: `data/backups/catalog-${stamp}.json`, text: remote });
-    const old = (await S.gh.list('data/backups')).filter(f => f.name.endsWith('.json')).map(f => f.path).sort();
-    const keepOld = CONFIG.catalogBackups - 1;
-    for (const path of old.slice(0, Math.max(0, old.length - keepOld))) files.push({ path, delete: true });
+    if (opts.backup !== false) {
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+      files.push({ path: `data/backups/catalog-${stamp}.json`, text: remote });
+      const old = (await S.gh.list('data/backups')).filter(f => f.name.endsWith('.json')).map(f => f.path).sort();
+      const keepOld = CONFIG.catalogBackups - 1;
+      for (const path of old.slice(0, Math.max(0, old.length - keepOld))) files.push({ path, delete: true });
+    }
+
+    let orders = null;
+    if (opts.orders) {
+      orders = await loadOrders();
+      opts.orders(orders.orders);
+      files.push({ path: ORDERS_PATH, text: `${JSON.stringify(orders, null, 2)}\n` });
+    }
 
     const out = { ...S.draft, updatedAt: new Date().toISOString() };
     const text = `${JSON.stringify(out, null, 2)}\n`;
     files.push({ path: CONFIG.catalogPath, text });
 
-    await S.gh.commit(`Panel: actualizar catálogo (${S.draft.products.length} prendas)`, files);
+    await S.gh.commit(message || `Panel: actualizar catálogo (${S.draft.products.length} prendas)`, files);
 
     S.draft = normalizeCatalog(out);
     S.base = clone(S.draft);
     S.baseRaw = text;
     S.pending.clear();
     S.backups = null;
+    if (orders) S.orders = orders;
     toast('¡Publicado! La tienda se actualiza en 1 minuto aprox.', 4000);
+    return true;
   } catch (e) {
     toast(`No se pudo publicar: ${e.message}`, 5000);
+    return false;
   } finally {
     S.busy = false;
     render();

@@ -3,7 +3,8 @@
   "updatedAt": "2026-12-03T15:45:00.000Z",
   "settings": {
     "storeName": "ImOthis",
-    "marquee": ["Nueva colección", "Envíos a toda Colombia", "Cambios hasta 7 días", "Polos premium"]
+    "marquee": ["Nueva colección", "Envíos a toda Colombia", "Cambios hasta 7 días", "Polos premium"],
+    "whatsapp": "573135511501"
   },
   "categories": [
     { "id": "polos", "label": "Polos", "sizes": ["S", "M", "L", "XL", "XXL"] }

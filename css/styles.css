@@ -355,6 +355,9 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--ink); outline-o
   .marquee { grid-row: 5; }
 }
 
+/* Muchos celulares activan «quitar animaciones» con el ahorro de batería.
+   La cinta sigue corriendo (más despacio); solo se apagan los pulsos. */
 @media (prefers-reduced-motion: reduce) {
-  .marquee-inner, .hint-dot, .cat.is-sale::before { animation: none; }
+  .hint-dot, .cat.is-sale::before { animation: none; }
+  .marquee-inner { animation-duration: 60s; }
 }

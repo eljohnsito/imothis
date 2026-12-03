@@ -1,6 +1,7 @@
 import { CONFIG, money } from '../js/config.js';
 import {
-  normalizeCatalog, normalizeProduct, validateProduct, uniqueId, slugify, DEFAULT_SIZES,
+  normalizeCatalog, normalizeProduct, normalizeCoupon, validateProduct, uniqueId, slugify, DEFAULT_SIZES,
+  discountPct, isOnSale, saleLive, applyPct, normalizeCode, couponHash, codeHint, couponExpired,
 } from '../js/data/schema.js';
 import { GitHub } from './github.js';
 import { prepareImage } from './images.js';
@@ -25,7 +26,24 @@ const S = {
   filter: 'all',
   busy: false,
   backups: null,
+  bulk: { cat: 'all', pct: 20 }, // descuento rápido
+  couponForm: null,              // cupón en creación
 };
+
+// Los códigos de cupón solo se guardan en claro en ESTE dispositivo, para que
+// la tienda los reconozca en el panel. En el catálogo público va solo la huella.
+const CODES_KEY = 'imothis.admin.codes';
+const localCodes = () => { try { return JSON.parse(localStorage.getItem(CODES_KEY)) || {}; } catch { return {}; } };
+const rememberCode = (hash, code) => { try { localStorage.setItem(CODES_KEY, JSON.stringify({ ...localCodes(), [hash]: code })); } catch {} };
+
+// <input type="datetime-local"> trabaja en hora local; el catálogo guarda ISO.
+const toLocalInput = iso => {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+};
+const fromLocalInput = v => (v ? new Date(v).toISOString() : null);
+const shortDate = iso => new Date(iso).toLocaleDateString('es-CO', { day: 'numeric', month: 'short' });
 
 const clone = o => JSON.parse(JSON.stringify(o));
 const isDirty = () => !!S.draft && JSON.stringify(S.draft) !== JSON.stringify(S.base);
@@ -63,6 +81,8 @@ const ICONS = {
   trash: 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3',
   x: 'M6 6l12 12M18 6 6 18',
   ext: 'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6',
+  tag: 'M3 12V4h8l10 10-8 8-10-10ZM7.5 7.5h.01',
+  store: 'M4 10v10h16V10M3 10l2-6h14l2 6ZM9 20v-5h6v5',
 };
 function icon(name, size = 20) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -185,7 +205,9 @@ function logout() {
 
 // ---------- Estructura ----------
 function render() {
-  const views = { products: viewProducts, categories: viewCategories, ribbon: viewRibbon, backups: viewBackups };
+  const views = {
+    products: viewProducts, sales: viewSales, categories: viewCategories, store: viewStore, backups: viewBackups,
+  };
   const y = window.scrollY;
   app.replaceChildren(
     h('header', { class: 'top' },
@@ -213,8 +235,9 @@ function go(view) {
 function nav() {
   const tabs = [
     ['products', 'Prendas', 'shirt'],
+    ['sales', 'Ofertas', 'tag'],
     ['categories', 'Categorías', 'grid'],
-    ['ribbon', 'Cinta', 'ribbon'],
+    ['store', 'Tienda', 'store'],
     ['backups', 'Respaldos', 'history'],
   ];
   return h('nav', { class: 'nav' }, tabs.map(([id, label, ic]) =>
@@ -283,7 +306,8 @@ function productItem(p) {
       h('img', { class: 'thumb', src: imgSrc(p.colors[0].images.front), alt: '', loading: 'lazy' }),
       h('div', { class: 'item-text' },
         h('div', { class: 'item-name' }, p.name || 'Sin nombre'),
-        h('div', { class: 'item-sub' }, `${cat?.label ?? 'Sin categoría'} · ${money.format(p.price)}`),
+        h('div', { class: 'item-sub' }, `${cat?.label ?? 'Sin categoría'} · ${money.format(p.price)}`,
+          isOnSale(p) && h('span', { class: 'off' }, `−${discountPct(p)}%`)),
         h('div', { class: 'item-sizes' }, p.sizes.map(s => h('span', { class: `mini${s.stock > 0 ? '' : ' is-out'}` }, s.label))))),
     h('div', { class: 'item-side' },
       switchEl(p.published, v => { p.published = v; render(); toast(v ? 'Visible en la tienda (al publicar)' : 'Oculta de la tienda (al publicar)'); }, p.published ? 'Visible' : 'Oculta'),
@@ -543,8 +567,210 @@ function viewCategories() {
   );
 }
 
-// ---------- Cinta ----------
-function viewRibbon() {
+// ---------- Ofertas ----------
+function viewSales() {
+  const onSale = S.draft.products.filter(isOnSale);
+  return h('section', {},
+    h('div', { class: 'view-head' },
+      h('h2', { class: 'display' }, 'Ofertas'),
+      h('span', { class: 'count' }, `${onSale.length} rebajada${onSale.length === 1 ? '' : 's'}`)),
+    h('p', { class: 'intro' }, 'Toda prenda con «precio antes» aparece en la pestaña roja «Ofertas» de la tienda, con su % de descuento.'),
+    h('div', { class: 'stack' }, campaignCard(), bulkCard(), couponsCard()),
+  );
+}
+
+function campaignCard() {
+  const st = S.draft.settings;
+  const sale = st.sale;
+  const live = saleLive(st);
+  const status = live ? ['Activa', 'is-on'] : sale.active ? ['Terminó', 'is-ended'] : ['Apagada', ''];
+  const setEnd = ms => { sale.endsAt = ms ? new Date(Date.now() + ms).toISOString() : null; render(); };
+  const H = 3600e3;
+
+  return h('div', { class: 'card' },
+    h('div', { class: 'card-head' }, h('b', {}, 'Campaña'), h('span', { class: `pill ${status[1]}` }, status[0])),
+    h('div', { class: 'toggles flat' },
+      switchEl(sale.active, v => { sale.active = v; render(); },
+        h('span', {}, 'Activar campaña', h('small', {}, 'La cinta se pone roja con tu frase y la tienda abre en «Ofertas».')))),
+    h('label', { class: 'field' }, h('span', {}, 'Frase de la campaña'),
+      h('input', {
+        class: 'input', value: sale.title, maxlength: 40, placeholder: 'Ej. Black Friday · hasta 40% off',
+        oninput: e => { sale.title = e.target.value; refreshBar(); },
+      })),
+    h('label', { class: 'field' }, h('span', {}, 'Termina'),
+      h('input', {
+        class: 'input', type: 'datetime-local', value: toLocalInput(sale.endsAt),
+        onchange: e => { sale.endsAt = fromLocalInput(e.target.value); render(); },
+      })),
+    h('div', { class: 'quick' },
+      [['24 horas', 24 * H], ['3 días', 72 * H], ['1 semana', 168 * H], ['Sin fecha', 0]].map(([label, ms]) =>
+        h('button', { class: 'chip', type: 'button', onclick: () => setEnd(ms) }, label))),
+    h('p', { class: 'photo-help' }, sale.endsAt
+      ? 'La tienda muestra la cuenta regresiva real hasta esa fecha y la campaña se apaga sola al terminar.'
+      : 'Sin fecha: la cinta roja se queda hasta que apagues la campaña (sin cuenta regresiva).'),
+  );
+}
+
+function bulkCard() {
+  const b = S.bulk;
+  const cats = S.draft.categories;
+  if (b.cat !== 'all' && !cats.some(c => c.id === b.cat)) b.cat = 'all';
+  const scope = () => S.draft.products.filter(p => b.cat === 'all' || p.category === b.cat);
+  const baseOf = p => (p.compareAtPrice > p.price ? p.compareAtPrice : p.price);
+  const sample = scope()[0];
+  const example = h('p', { class: 'photo-help' });
+  const paintExample = () => {
+    example.textContent = sample && b.pct > 0
+      ? `Ej.: ${sample.name} ${money.format(baseOf(sample))} → ${money.format(applyPct(baseOf(sample), b.pct))}`
+      : '';
+  };
+  paintExample();
+
+  const apply = () => {
+    const list = scope();
+    if (!(b.pct >= 1 && b.pct <= 90)) { toast('Pon un descuento entre 1% y 90%'); return; }
+    if (!list.length) { toast('No hay prendas en esa categoría'); return; }
+    if (!confirm(`¿Rebajar ${list.length} prenda${list.length === 1 ? '' : 's'} un ${b.pct}%?`)) return;
+    for (const p of list) {
+      const base = baseOf(p);
+      p.compareAtPrice = base;
+      p.price = applyPct(base, b.pct);
+    }
+    render();
+    toast(`Listo: ${list.length} con −${b.pct}%. Toca «Publicar».`, 3000);
+  };
+  const clear = () => {
+    const list = scope().filter(p => p.compareAtPrice);
+    if (!list.length) { toast('No hay descuentos que quitar'); return; }
+    if (!confirm(`¿Quitar el descuento a ${list.length} prenda${list.length === 1 ? '' : 's'}? Vuelven a su precio anterior.`)) return;
+    for (const p of list) {
+      if (p.compareAtPrice > p.price) p.price = p.compareAtPrice;
+      p.compareAtPrice = null;
+    }
+    render();
+    toast('Descuentos quitados. Toca «Publicar».', 3000);
+  };
+
+  return h('div', { class: 'card' },
+    h('div', { class: 'card-head' }, h('b', {}, 'Descuento rápido')),
+    h('p', { class: 'photo-help' }, 'Rebaja varias prendas a la vez. El precio de hoy pasa a «precio antes» y el nuevo se redondea a centenas.'),
+    h('div', { class: 'row' },
+      h('label', { class: 'field' }, h('span', {}, 'Prendas'),
+        h('select', { class: 'input', onchange: e => { b.cat = e.target.value; render(); } },
+          h('option', { value: 'all', selected: b.cat === 'all' }, 'Todas'),
+          cats.map(c => h('option', { value: c.id, selected: b.cat === c.id }, c.label)))),
+      h('label', { class: 'field' }, h('span', {}, 'Descuento'),
+        h('div', { class: 'suffix' },
+          h('input', {
+            class: 'input', inputmode: 'numeric', value: b.pct || '', maxlength: 2,
+            oninput: e => {
+              e.target.value = e.target.value.replace(/\D/g, '').slice(0, 2);
+              b.pct = Number(e.target.value) || 0;
+              paintExample();
+            },
+          })))),
+    example,
+    h('div', { class: 'row' },
+      h('button', { class: 'btn btn-ghost', type: 'button', onclick: clear }, 'Quitar'),
+      h('button', { class: 'btn btn-primary', type: 'button', onclick: apply }, 'Aplicar')),
+  );
+}
+
+function couponsCard() {
+  const coupons = S.draft.coupons;
+  const codes = localCodes();
+  const describe = c => [
+    c.type === 'percent' ? `${c.value}% off` : `${money.format(c.value)} off`,
+    c.minTotal ? `desde ${money.format(c.minTotal)}` : null,
+    c.endsAt ? `${couponExpired(c) ? 'venció' : 'hasta'} el ${shortDate(c.endsAt)}` : 'sin vencimiento',
+  ].filter(Boolean).join(' · ');
+
+  return h('div', { class: 'card' },
+    h('div', { class: 'card-head' }, h('b', {}, 'Cupones'), h('span', { class: 'meta' }, coupons.length || '')),
+    h('p', { class: 'photo-help' }, 'El cliente escribe el código en su bolsa y ve el descuento al instante. Al pedir por WhatsApp te llega el código usado.'),
+    coupons.map((c, i) => h('div', { class: `coupon-row${c.active && !couponExpired(c) ? '' : ' is-off'}` },
+      h('div', { class: 'coupon-txt' },
+        h('b', { class: 'code' }, codes[c.codeHash] || c.codeHint),
+        h('small', {}, describe(c))),
+      switchEl(c.active, v => { c.active = v; render(); }, ''),
+      h('button', {
+        class: 'icon-btn', type: 'button', 'aria-label': 'Eliminar cupón',
+        onclick: () => {
+          if (!confirm(`¿Eliminar el cupón ${codes[c.codeHash] || c.codeHint}?`)) return;
+          coupons.splice(i, 1);
+          render();
+        },
+      }, icon('trash', 18)))),
+    S.couponForm
+      ? couponForm()
+      : h('button', {
+        class: 'btn btn-ghost btn-sm', type: 'button',
+        onclick: () => { S.couponForm = { code: '', type: 'percent', value: 10, minTotal: 0, endsAt: null }; render(); },
+      }, '+ Nuevo cupón'),
+  );
+}
+
+function couponForm() {
+  const f = S.couponForm;
+  const codeInput = h('input', {
+    class: 'input code-input', value: f.code, maxlength: 20, placeholder: 'Ej. BIENVENIDO10',
+    autocapitalize: 'characters', autocomplete: 'off', spellcheck: 'false',
+    oninput: e => { f.code = normalizeCode(e.target.value); e.target.value = f.code; },
+  });
+  const random = () => {
+    const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    f.code = `IMO${Array.from({ length: 5 }, () => abc[Math.floor(Math.random() * abc.length)]).join('')}`;
+    codeInput.value = f.code;
+  };
+  const create = () => {
+    const code = normalizeCode(f.code);
+    if (code.length < 4) { toast('El código debe tener al menos 4 letras o números'); return; }
+    if (!(f.value > 0)) { toast('Ponle el valor del descuento'); return; }
+    if (f.type === 'percent' && f.value > 90) { toast('Máximo 90%'); return; }
+    const hash = couponHash(code);
+    if (S.draft.coupons.some(c => c.codeHash === hash)) { toast('Ya existe un cupón con ese código'); return; }
+    S.draft.coupons.push(normalizeCoupon({
+      codeHash: hash, codeHint: codeHint(code), type: f.type, value: f.value,
+      minTotal: f.minTotal, endsAt: f.endsAt, active: true,
+    }));
+    rememberCode(hash, code);
+    S.couponForm = null;
+    render();
+    toast(`Cupón ${code} creado. Toca «Publicar».`, 3500);
+  };
+
+  return h('div', { class: 'coupon-form' },
+    h('label', { class: 'field' }, h('span', {}, 'Código'),
+      h('div', { class: 'phrase' }, codeInput,
+        h('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: random }, 'Generar'))),
+    h('div', { class: 'row' },
+      h('label', { class: 'field' }, h('span', {}, 'Tipo'),
+        h('select', { class: 'input', onchange: e => { f.type = e.target.value; f.value = f.type === 'percent' ? 10 : 10000; render(); } },
+          h('option', { value: 'percent', selected: f.type === 'percent' }, '% del total'),
+          h('option', { value: 'amount', selected: f.type === 'amount' }, 'Valor fijo ($)'))),
+      h('label', { class: 'field' }, h('span', {}, 'Descuento'),
+        f.type === 'percent'
+          ? h('div', { class: 'suffix' }, h('input', {
+            class: 'input', inputmode: 'numeric', value: f.value || '', maxlength: 2,
+            oninput: e => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 2); f.value = Number(e.target.value) || 0; },
+          }))
+          : moneyInput(f.value, n => { f.value = n; }))),
+    h('div', { class: 'row' },
+      h('label', { class: 'field' }, h('span', {}, 'Compra mínima'), moneyInput(f.minTotal, n => { f.minTotal = n; }, 'Opcional')),
+      h('label', { class: 'field' }, h('span', {}, 'Vence'),
+        h('input', {
+          class: 'input', type: 'date', value: f.endsAt ? toLocalInput(f.endsAt).slice(0, 10) : '',
+          onchange: e => { f.endsAt = e.target.value ? new Date(`${e.target.value}T23:59:59`).toISOString() : null; },
+        }))),
+    h('p', { class: 'photo-help' }, 'Anota el código: en la página pública queda oculto y solo este dispositivo lo recuerda.'),
+    h('div', { class: 'row' },
+      h('button', { class: 'btn btn-ghost', type: 'button', onclick: () => { S.couponForm = null; render(); } }, 'Cancelar'),
+      h('button', { class: 'btn btn-primary', type: 'button', onclick: create }, 'Crear cupón')),
+  );
+}
+
+// ---------- Tienda (nombre, WhatsApp, cinta) ----------
+function viewStore() {
   const st = S.draft.settings;
   const preview = h('div', { class: 'preview-marquee' });
   const paintPreview = () => {
@@ -556,9 +782,24 @@ function viewRibbon() {
   paintPreview();
 
   return h('section', {},
-    h('div', { class: 'view-head' }, h('h2', { class: 'display' }, 'Cinta')),
-    h('p', { class: 'intro' }, 'La franja negra con texto que corre abajo en la tienda.'),
+    h('div', { class: 'view-head' }, h('h2', { class: 'display' }, 'Tienda')),
     h('div', { class: 'stack' },
+      h('div', { class: 'card' },
+        h('label', { class: 'field' }, h('span', {}, 'WhatsApp para pedidos'),
+          h('input', {
+            class: 'input', inputmode: 'tel', value: st.whatsapp, placeholder: 'Ej. 573001234567', maxlength: 16,
+            oninput: e => { st.whatsapp = e.target.value.replace(/\D/g, ''); refreshBar(); },
+            onchange: e => {
+              if (/^3\d{9}$/.test(st.whatsapp)) st.whatsapp = `57${st.whatsapp}`; // celular colombiano sin indicativo
+              e.target.value = st.whatsapp;
+              refreshBar();
+            },
+          })),
+        h('p', { class: 'photo-help', style: 'margin-top:0' }, st.whatsapp
+          ? 'Los pedidos de la bolsa llegan a este número.'
+          : 'Sin número, el botón «Finalizar pedido» dice «Próximamente».')),
+      h('div', { class: 'label', style: 'margin-top:8px' }, 'Cinta'),
+      h('p', { class: 'intro', style: 'margin:0' }, 'La franja con texto que corre abajo en la tienda. Durante una campaña de ofertas se pone roja.'),
       preview,
       h('div', { class: 'card' },
         st.marquee.map((t, i) => h('div', { class: 'phrase' },
@@ -647,6 +888,9 @@ async function publish() {
     return;
   }
   S.draft.settings.marquee = S.draft.settings.marquee.filter(t => t.trim());
+  S.draft.settings.sale.title = S.draft.settings.sale.title.trim() || 'Temporada de ofertas';
+  if (S.draft.settings.sale.active && !saleLive(S.draft.settings)
+    && !confirm('La fecha de cierre de la campaña ya pasó, así que no se verá. ¿Publicar igual?')) return;
 
   S.busy = true;
   refreshBar();

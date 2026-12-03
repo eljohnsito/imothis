@@ -1,7 +1,8 @@
 # ImOthis — tienda web
 
-Tienda pensada para celular: las prendas cuelgan de un riel, se cambian deslizando,
-**un toque** las gira (frente/espalda) y **doble toque** las agrega a la bolsa.
+Tienda pensada para celular: las prendas cuelgan de un riel, se cambian deslizando y
+**un toque** las gira (frente/espalda). Pestaña roja **Ofertas** con las prendas rebajadas,
+campaña con cuenta regresiva real y **cupones** de descuento en la bolsa.
 
 - Tienda: https://eljohnsito.github.io/imothis/
 - Panel:  https://eljohnsito.github.io/imothis/admin/
@@ -12,8 +13,12 @@ Desde el celular o la laptop, en `/admin/`:
 
 - **Prendas**: subir fotos (frente y espalda), nombre, categoría, precio en COP, precio
   anterior (oferta), color, tallas con unidades, etiqueta «Nuevo», visible/oculta, ordenar, eliminar.
+- **Ofertas**: campaña (frase + fecha de cierre; la cinta se pone roja con cuenta regresiva y
+  se apaga sola al terminar), descuento rápido por categoría (%), y cupones (% o valor fijo,
+  compra mínima, vencimiento). El código del cupón no queda visible en la página pública:
+  solo se guarda su huella, así que anótalo al crearlo.
 - **Categorías**: crear (ej. Camisetas), renombrar, ordenar, tallas sugeridas.
-- **Cinta**: frases de la franja negra y nombre de la tienda.
+- **Tienda**: nombre, número de WhatsApp para pedidos y frases de la cinta.
 - **Respaldos**: las últimas 5 versiones del catálogo; «Restaurar» vuelve a cualquiera.
 
 Los cambios quedan en borrador hasta tocar **Publicar**: ahí se suben a GitHub en un solo
@@ -43,6 +48,6 @@ necesita Node ni Python).
 | `data/catalog.json` | Catálogo: ajustes, cinta, categorías y prendas (lo edita el panel) |
 | `js/config.js` | Moneda (COP), WhatsApp para pedidos, repositorio de GitHub |
 | `js/data/schema.js` | Forma del catálogo y validación (la usan tienda y panel) |
-| `js/rack.js` | El perchero: deslizar, balanceo, toque/doble toque, giro, tono de fondo |
-| `js/main.js` | Tienda: ficha, tallas, bolsa, animaciones |
+| `js/rack.js` | El perchero: deslizar, balanceo, toque para girar, tono de fondo |
+| `js/main.js` | Tienda: ficha, tallas, ofertas, cinta, bolsa con cupones, animaciones |
 | `admin/` | Panel: `admin.js` (pantallas), `github.js` (publicar), `images.js` (comprimir fotos) |

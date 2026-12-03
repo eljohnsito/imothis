@@ -3,7 +3,8 @@
 //
 // catalog = {
 //   version, updatedAt,
-//   settings:   { storeName, marquee: [texto] },
+//   settings:   { storeName, marquee: [texto], whatsapp, sale: { active, title, endsAt } },
+//   coupons:    [{ id, codeHash, codeHint, type: 'percent'|'amount', value, minTotal, endsAt, active }],
 //   categories: [{ id, label, sizes: ['S','M',...] }],
 //   products:   [{ id, name, category, price, compareAtPrice, description, tags, published,
 //                  createdAt, colors: [{ name, hex, images: { front, back } }],
@@ -57,16 +58,39 @@ export function normalizeProduct(raw = {}) {
   };
 }
 
+// Cupón: el código NO se guarda en el catálogo público, solo su huella
+// (codeHash) y una pista para reconocerlo en el panel.
+export function normalizeCoupon(raw = {}) {
+  return {
+    id: raw.id || `c${Math.random().toString(36).slice(2, 8)}`,
+    codeHash: String(raw.codeHash ?? ''),
+    codeHint: String(raw.codeHint ?? ''),
+    type: raw.type === 'amount' ? 'amount' : 'percent',
+    value: Math.max(0, Math.round(Number(raw.value) || 0)),
+    minTotal: Math.max(0, Math.round(Number(raw.minTotal) || 0)),
+    endsAt: raw.endsAt || null,
+    active: raw.active !== false,
+  };
+}
+
 export function normalizeCatalog(raw = {}) {
+  const st = raw.settings ?? {};
   return {
     version: 2,
     updatedAt: raw.updatedAt ?? null,
     settings: {
-      storeName: String(raw.settings?.storeName ?? 'ImOthis'),
-      marquee: (raw.settings?.marquee ?? []).map(String).filter(t => t.trim()),
+      storeName: String(st.storeName ?? 'ImOthis'),
+      marquee: (st.marquee ?? []).map(String).filter(t => t.trim()),
+      whatsapp: String(st.whatsapp ?? '').replace(/\D/g, ''),
+      sale: {
+        active: !!st.sale?.active,
+        title: String(st.sale?.title ?? 'Temporada de ofertas'),
+        endsAt: st.sale?.endsAt || null,
+      },
     },
     categories: (raw.categories ?? []).map(normalizeCategory),
     products: (raw.products ?? []).map(normalizeProduct),
+    coupons: (raw.coupons ?? []).map(normalizeCoupon),
   };
 }
 
@@ -85,3 +109,55 @@ export function validateProduct(p, categories = []) {
 export const stockOf = (p, label) => p.sizes.find(s => s.label === label)?.stock ?? 0;
 export const totalStock = p => p.sizes.reduce((n, s) => n + s.stock, 0);
 export const isNew = p => p.tags.includes('nuevo');
+
+// ---------- Ofertas ----------
+export const discountPct = p =>
+  (p.compareAtPrice > p.price ? Math.round((1 - p.price / p.compareAtPrice) * 100) : 0);
+export const isOnSale = p => discountPct(p) > 0;
+
+// Campaña con fecha real de cierre: se apaga sola cuando termina.
+export const saleLive = (settings, now = Date.now()) =>
+  !!settings.sale?.active && (!settings.sale.endsAt || Date.parse(settings.sale.endsAt) > now);
+
+// Precio con descuento, redondeado a centenas (89.900 → 71.900 con 20%).
+export const applyPct = (base, pct) => Math.max(100, Math.round((base * (1 - pct / 100)) / 100) * 100);
+
+// ---------- Cupones ----------
+export const normalizeCode = code => String(code ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+// Huella del código (cyrb53). Sincrónica y funciona sin HTTPS.
+export function couponHash(code) {
+  const str = `imothis:${normalizeCode(code)}`;
+  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+  for (let i = 0; i < str.length; i++) {
+    const ch = str.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(16).padStart(14, '0');
+}
+
+export const codeHint = code => {
+  const c = normalizeCode(code);
+  return c.slice(0, 2) + '•'.repeat(Math.max(2, c.length - 2));
+};
+
+export const couponExpired = (c, now = Date.now()) => !!c.endsAt && Date.parse(c.endsAt) <= now;
+
+// Busca un cupón por código. Devuelve { coupon } o { error }.
+export function findCoupon(coupons, code, now = Date.now()) {
+  const hash = couponHash(code);
+  const c = normalizeCode(code) && coupons.find(x => x.codeHash === hash);
+  if (!c || !c.active) return { error: 'Ese código no es válido' };
+  if (couponExpired(c, now)) return { error: 'Ese cupón ya venció' };
+  return { coupon: c };
+}
+
+export const couponDiscount = (c, subtotal) => {
+  if (!c || subtotal < c.minTotal) return 0;
+  return c.type === 'percent'
+    ? Math.round((subtotal * Math.min(c.value, 100)) / 100)
+    : Math.min(c.value, subtotal);
+};

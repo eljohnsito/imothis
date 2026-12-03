@@ -1,14 +1,13 @@
 // "Perchero": carrusel de prendas colgadas de un riel.
 // - Arrastre 1:1 con el dedo, rebote en los extremos y "flick" para pasar rápido.
 // - Las prendas se balancean como péndulo según la aceleración del riel.
-// - Un toque gira la prenda (frente/espalda); doble toque → onDoubleTap.
+// - Un toque gira la prenda (frente/espalda).
 
 export function createRack(stage, track, opts = {}) {
   const {
     onIndexChange = () => {},
     onProgress = () => {},
     onTap = () => {},
-    onDoubleTap = () => {},
     onTone = () => {},
     reducedMotion = false,
   } = opts;
@@ -242,27 +241,46 @@ export function createRack(stage, track, opts = {}) {
     kick();
   }
 
-  // Giro: la otra foto aparece encima con un fundido y un leve desenfoque.
-  // Sin rotación 3D, para que no se note el rectángulo de la foto.
+  // Giro: la cara nueva entra deslizándose suavemente desde un lado con un
+  // fundido, la anterior se desliza hacia el otro, y la prenda se mece en el
+  // gancho. Sin cambiar de tamaño ni rotación 3D (no se nota el fondo de la foto).
   function flip(i = index) {
     const s = slides[i];
     if (!s) return null;
     if (!s.hasBack) { nudge(); return null; }
     s.back = !s.back;
+    const dir = s.back ? 1 : -1;
     const show = s.back ? s.faces.back : s.faces.front;
     const hide = s.back ? s.faces.front : s.faces.back;
     show.style.zIndex = '2';
     hide.style.zIndex = '1';
+    show.getAnimations().forEach(a => a.cancel());
+    hide.getAnimations().forEach(a => a.cancel());
     show.classList.add('is-shown');
     clearTimeout(s.flipTimer);
-    s.flipTimer = setTimeout(() => hide.classList.remove('is-shown'), 650);
-    if (!reducedMotion) {
-      s.card.animate([
-        { filter: 'blur(0px)', transform: 'scale(1)' },
-        { filter: 'blur(6px)', transform: 'scale(.97)', offset: 0.4 },
-        { filter: 'blur(0px)', transform: 'scale(1)' },
-      ], { duration: 640, easing: 'cubic-bezier(.4,0,.2,1)' });
-      thetaV += 12 * (s.back ? 1 : -1);
+
+    // La opacidad la maneja el CSS (.face transition). La cara nueva queda
+    // encima y la anterior sigue visible debajo hasta que la nueva cubre todo,
+    // así el fondo nunca "parpadea" a mitad del giro.
+    if (reducedMotion) {
+      hide.classList.remove('is-shown');
+    } else {
+      const ease = 'cubic-bezier(.22,.7,.18,1)';
+      show.animate(
+        [{ transform: `translateX(${18 * dir}px)`, filter: 'blur(6px)' },
+          { transform: 'translateX(0)', filter: 'blur(0px)' }],
+        { duration: 720, easing: ease },
+      );
+      hide.animate(
+        [{ transform: 'translateX(0)', filter: 'blur(0px)' },
+          { transform: `translateX(${-18 * dir}px)`, filter: 'blur(5px)' }],
+        { duration: 720, easing: ease, fill: 'forwards' },
+      );
+      s.flipTimer = setTimeout(() => {
+        hide.classList.remove('is-shown');
+        s.flipTimer = setTimeout(() => hide.getAnimations().forEach(a => a.cancel()), 650);
+      }, 700);
+      thetaV += 16 * dir;
     }
     kick();
     onTone();
@@ -276,19 +294,6 @@ export function createRack(stage, track, opts = {}) {
   }
 
   // ---------- Gestos ----------
-  let tapTimer = 0, lastTap = 0;
-  function handleTap(i, x, y) {
-    const now = performance.now();
-    if (now - lastTap < 320) {           // doble toque
-      clearTimeout(tapTimer);
-      lastTap = 0;
-      onDoubleTap(i, x, y);
-      return;
-    }
-    lastTap = now;
-    tapTimer = setTimeout(() => { lastTap = 0; onTap(i, x, y); }, 260);
-  }
-
   stage.addEventListener('pointerdown', e => {
     if (e.button !== 0 || drag || e.target.closest('button')) return;
     drag = {
@@ -321,7 +326,7 @@ export function createRack(stage, track, opts = {}) {
     if (!d.moved && e.type === 'pointerup' && performance.now() - d.t < 450) {
       pos = d.pos;
       const tapped = d.target ? Number(d.target.dataset.i) : -1;
-      if (tapped === index) handleTap(index, e.clientX, e.clientY);
+      if (tapped === index) onTap(index, e.clientX, e.clientY);
       else if (tapped >= 0) goTo(tapped);
       kick();
       return;

@@ -29,7 +29,7 @@
       <div class="counter" aria-hidden="true"><span id="cur">01</span><span class="sep">/</span><span id="total">01</span></div>
     </nav>
 
-    <main class="stage" id="stage" aria-roledescription="carrusel" aria-label="Prendas. Toca para girar, doble toque para agregar a la bolsa">
+    <main class="stage" id="stage" aria-roledescription="carrusel" aria-label="Prendas. Toca una prenda para girarla">
       <div class="rail" aria-hidden="true"></div>
       <div class="track" id="track"></div>
 
@@ -43,7 +43,6 @@
       <div class="hint" id="hint" aria-hidden="true">
         <div class="hint-row"><span class="hint-track"><span class="hint-dot"></span></span>Desliza</div>
         <div class="hint-row"><span class="hint-ico">1×</span>Toca para girar</div>
-        <div class="hint-row"><span class="hint-ico">2×</span>Doble toque, a la bolsa</div>
       </div>
 
       <div class="face-tag" id="faceTag" aria-hidden="true" hidden>
@@ -62,8 +61,11 @@
           <span class="badge" id="pBadge" hidden>Nuevo</span>
           <h1 class="p-name" id="pName">&nbsp;</h1>
         </div>
-        <div class="p-prices">
-          <s class="p-was" id="pWas" hidden></s>
+        <div class="p-prices" id="pPrices">
+          <div class="p-was-row">
+            <span class="off" id="pOff" hidden></span>
+            <s class="p-was" id="pWas" hidden></s>
+          </div>
           <span class="p-price" id="pPrice"></span>
         </div>
       </div>
@@ -94,7 +96,21 @@
       </div>
       <ul class="sheet-list" id="sheetList"></ul>
       <div class="sheet-foot">
-        <div class="sheet-total"><span>Total</span><span id="sheetTotal"></span></div>
+        <form class="coupon" id="couponForm" hidden>
+          <input class="coupon-input" id="couponInput" name="code" placeholder="¿Tienes un cupón?" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="24" aria-label="Código de cupón">
+          <button type="submit" class="coupon-apply">Aplicar</button>
+        </form>
+        <div class="coupon-on" id="couponOn" hidden>
+          <span class="coupon-chip"><span id="couponCode"></span></span>
+          <span class="coupon-note" id="couponNote"></span>
+          <button type="button" class="line-remove" id="couponRemove">Quitar</button>
+        </div>
+        <div class="sums">
+          <div class="sum-row" id="rowSub" hidden><span>Subtotal</span><span id="sheetSub"></span></div>
+          <div class="sum-row is-sale" id="rowCoupon" hidden><span>Cupón</span><span id="sheetCoupon"></span></div>
+          <div class="sheet-total"><span>Total</span><span id="sheetTotal"></span></div>
+          <p class="savings" id="sheetSave" hidden></p>
+        </div>
         <button type="button" class="add" id="checkoutBtn"><span>Finalizar pedido</span><span id="checkoutHint"></span></button>
       </div>
     </div>

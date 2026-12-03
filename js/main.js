@@ -1,6 +1,9 @@
 import { CONFIG, money } from './config.js';
 import { loadCatalog, storefront } from './data/repository.js';
-import { stockOf, totalStock, isNew } from './data/schema.js';
+import {
+  stockOf, totalStock, isNew, discountPct, isOnSale, saleLive,
+  findCoupon, couponDiscount, couponExpired, normalizeCode,
+} from './data/schema.js';
 import { createRack } from './rack.js';
 import { cart } from './cart.js';
 
@@ -15,13 +18,19 @@ const el = {
   hint: $('#hint'), faceTag: $('#faceTag'), faceTagText: $('#faceTagText'),
   stageMsg: $('#stageMsg'), progress: $('#progressBar'),
   badge: $('#pBadge'), name: $('#pName'), price: $('#pPrice'), was: $('#pWas'), meta: $('#pMeta'),
+  prices: $('#pPrices'), off: $('#pOff'),
   swatch: $('#pSwatch'), color: $('#pColor'), note: $('#pNote'),
   sizes: $('#sizes'), add: $('#addBtn'), addLabel: $('#addLabel'), addPrice: $('#addPrice'),
   bag: $('#bagBtn'), bagCount: $('#bagCount'), marquee: $('#marquee'), toast: $('#toast'),
   sheet: $('#sheet'), sheetList: $('#sheetList'), sheetTotal: $('#sheetTotal'),
   checkout: $('#checkoutBtn'), checkoutHint: $('#checkoutHint'),
+  couponForm: $('#couponForm'), couponInput: $('#couponInput'), couponOn: $('#couponOn'),
+  couponCode: $('#couponCode'), couponNote: $('#couponNote'), couponRemove: $('#couponRemove'),
+  rowSub: $('#rowSub'), sheetSub: $('#sheetSub'), rowCoupon: $('#rowCoupon'),
+  sheetCoupon: $('#sheetCoupon'), sheetSave: $('#sheetSave'),
 };
 
+const SALE_ID = '__ofertas'; // pestaña virtual con todas las prendas rebajadas
 const state = { store: null, products: [], index: 0, category: null, size: new Map() };
 const current = () => state.products[state.index];
 
@@ -42,10 +51,6 @@ const rack = createRack(el.stage, el.track, {
     hideHint();
     rack.flip(i);
     renderFaceTag();
-  },
-  onDoubleTap(i, x, y) {
-    hideHint();
-    addToBag({ x, y });
   },
 });
 
@@ -93,17 +98,21 @@ async function init() {
   }
 
   state.store = storefront(catalog);
-  const { settings, categories } = state.store;
+  const { settings, categories, products } = state.store;
   document.title = settings.storeName;
   el.brand.textContent = settings.storeName;
-  renderMarquee(settings.marquee);
+  renderMarquee();
+  renderBag();
 
   if (!categories.length) {
     showStageMsg('Aún no hay prendas disponibles.');
     return;
   }
-  renderCats(categories);
-  selectCategory(categories[0].id, false);
+  const hasSale = products.some(isOnSale);
+  const tabs = hasSale ? [{ id: SALE_ID, label: 'Ofertas', sale: true }, ...categories] : categories;
+  renderCats(tabs);
+  // con campaña activa se entra directo a Ofertas
+  selectCategory(hasSale && saleLive(settings) ? SALE_ID : categories[0].id, false);
   setTimeout(hideHint, 5500);
 }
 
@@ -119,7 +128,7 @@ function renderCats(cats) {
   el.cats.replaceChildren(...cats.map(c => {
     const b = document.createElement('button');
     b.type = 'button';
-    b.className = 'cat';
+    b.className = c.sale ? 'cat is-sale' : 'cat';
     b.setAttribute('role', 'tab');
     b.dataset.id = c.id;
     b.textContent = c.label;
@@ -147,7 +156,9 @@ async function selectCategory(id, animate) {
     await out.finished;
   }
 
-  state.products = state.store.products.filter(p => p.category === id);
+  state.products = id === SALE_ID
+    ? state.store.products.filter(isOnSale)
+    : state.store.products.filter(p => p.category === id);
   el.total.textContent = pad(state.products.length);
   el.progress.style.width = `${100 / Math.max(1, state.products.length)}%`;
   rack.setItems(state.products.map(p => ({
@@ -170,9 +181,12 @@ function renderProduct(dir = 0) {
 
   el.badge.hidden = !isNew(p);
   setName(p.name, dir);
+  const off = discountPct(p);
   el.price.textContent = money.format(p.price);
-  el.was.hidden = !p.compareAtPrice;
-  el.was.textContent = p.compareAtPrice ? money.format(p.compareAtPrice) : '';
+  el.price.classList.toggle('is-sale', off > 0);
+  el.was.hidden = el.off.hidden = !off;
+  el.was.textContent = off ? money.format(p.compareAtPrice) : '';
+  el.off.textContent = off ? `−${off}%` : '';
   el.swatch.style.background = color.hex;
   el.color.textContent = color.name;
 
@@ -181,7 +195,7 @@ function renderProduct(dir = 0) {
   renderFaceTag();
 
   if (dir && !reducedMotion) {
-    [el.was.parentElement, el.meta, el.sizes, el.add].forEach((node, i) => node.animate(
+    [el.prices, el.meta, el.sizes, el.add].forEach((node, i) => node.animate(
       [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }],
       { duration: 420, delay: 60 + i * 40, easing: EASE, fill: 'backwards' },
     ));
@@ -263,10 +277,12 @@ function bindUi() {
   el.stage.addEventListener('pointerdown', hideHint, { once: true });
   el.prev.addEventListener('click', () => rack.prev());
   el.next.addEventListener('click', () => rack.next());
-  el.add.addEventListener('click', () => addToBag(null));
+  el.add.addEventListener('click', addToBag);
   el.bag.addEventListener('click', openSheet);
   el.sheet.addEventListener('click', e => { if (e.target.closest('[data-close]')) closeSheet(); });
   el.checkout.addEventListener('click', checkout);
+  el.couponForm.addEventListener('submit', applyCoupon);
+  el.couponRemove.addEventListener('click', () => cart.setCoupon(''));
 
   window.addEventListener('keydown', e => {
     if (e.key === 'Escape' && !el.sheet.hidden) closeSheet();
@@ -277,8 +293,7 @@ function bindUi() {
 }
 
 let addTimer;
-// origin = { x, y } cuando viene de un doble toque sobre la prenda.
-function addToBag(origin) {
+function addToBag() {
   const p = current();
   if (!p || totalStock(p) === 0) { toast('Agotado'); return; }
 
@@ -296,17 +311,17 @@ function addToBag(origin) {
       { duration: 380, easing: 'ease-out' },
     );
     toast('Elige tu talla primero');
-    if (origin) rack.nudge(14);
     return;
   }
 
   cart.add({
     productId: p.id, name: p.name, size,
-    color: p.colors[0].name, price: p.price, image: p.colors[0].images.front,
+    color: p.colors[0].name, price: p.price, was: isOnSale(p) ? p.compareAtPrice : null,
+    image: p.colors[0].images.front,
   });
   if (navigator.vibrate) try { navigator.vibrate([8, 40, 12]); } catch {}
   rack.nudge(30);
-  flyToBag(origin);
+  flyToBag();
 
   el.addLabel.textContent = `Talla ${size} agregada ✓`;
   clearTimeout(addTimer);
@@ -314,7 +329,7 @@ function addToBag(origin) {
 }
 
 // Miniatura de la prenda que vuela en arco hasta la bolsa.
-function flyToBag(origin) {
+function flyToBag() {
   const bump = () => el.bag.animate(
     [{ transform: 'scale(1)' }, { transform: 'scale(1.25)' }, { transform: 'scale(1)' }],
     { duration: 420, easing: 'cubic-bezier(.3,1.6,.5,1)' },
@@ -322,24 +337,10 @@ function flyToBag(origin) {
   const face = rack.face(state.index);
   if (reducedMotion || !face?.width) { bump(); return; }
 
-  const start = origin ?? (() => {
-    const r = el.add.getBoundingClientRect();
-    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-  })();
+  const r = el.add.getBoundingClientRect();
+  const start = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
   const b = el.bag.getBoundingClientRect();
   const end = { x: b.left + b.width / 2, y: b.top + b.height / 2 };
-
-  if (origin) {
-    const ring = document.createElement('div');
-    ring.className = 'burst';
-    ring.style.left = `${start.x}px`;
-    ring.style.top = `${start.y}px`;
-    document.body.append(ring);
-    ring.animate(
-      [{ transform: 'scale(.2)', opacity: 0.9 }, { transform: 'scale(1.3)', opacity: 0 }],
-      { duration: 520, easing: 'cubic-bezier(.2,.8,.2,1)' },
-    ).finished.then(() => ring.remove());
-  }
 
   const fly = document.createElement('canvas');
   fly.className = 'fly';
@@ -371,19 +372,92 @@ function toast(msg) {
   toastTimer = setTimeout(() => el.toast.classList.remove('is-shown'), 1700);
 }
 
-function renderMarquee(items) {
+// ---------- Cinta (y campaña de ofertas) ----------
+// Con una campaña activa la cinta se vuelve roja y muestra cuánto falta para
+// que termine. La cuenta usa la fecha real que pone la tienda en el panel.
+const COUNTDOWN = Symbol('countdown');
+let saleTimer = 0;
+
+function renderMarquee() {
+  const { settings } = state.store;
+  const live = saleLive(settings);
+  const endsAt = live && settings.sale.endsAt ? Date.parse(settings.sale.endsAt) : 0;
+  el.marquee.parentElement.classList.toggle('is-sale', live);
+
+  const items = [
+    ...(live ? [settings.sale.title] : []),
+    ...(endsAt ? [COUNTDOWN] : []),
+    ...settings.marquee,
+  ].filter(Boolean);
   const list = items.length ? items : [' '];
   const run = document.createElement('span');
   for (let r = 0; r < Math.max(3, Math.ceil(12 / list.length)); r++) {
     for (const t of list) {
-      run.append(t);
+      if (t === COUNTDOWN) {
+        const cd = document.createElement('b');
+        cd.className = 'cd';
+        run.append('Termina en ', cd);
+      } else {
+        run.append(t);
+      }
       const star = document.createElement('i');
       star.textContent = '✦';
       run.append(star);
     }
   }
   el.marquee.replaceChildren(run, run.cloneNode(true));
+
+  clearInterval(saleTimer);
+  if (!endsAt) return;
+  const tick = () => {
+    const left = endsAt - Date.now();
+    if (left <= 0) { clearInterval(saleTimer); renderMarquee(); return; }
+    const s = Math.floor(left / 1000);
+    const d = Math.floor(s / 86400);
+    const hms = [Math.floor(s / 3600) % 24, Math.floor(s / 60) % 60, s % 60].map(pad).join(':');
+    const text = d ? `${d}d ${hms}` : hms;
+    el.marquee.querySelectorAll('.cd').forEach(n => { n.textContent = text; });
+  };
+  tick();
+  saleTimer = setInterval(tick, 1000);
 }
+
+// ---------- Cupones ----------
+// Devuelve el cupón aplicado y su descuento sobre el subtotal actual.
+function appliedCoupon(subtotal) {
+  const code = cart.coupon;
+  if (!code || !state.store) return null;
+  const { coupon, error } = findCoupon(state.store.coupons, code);
+  if (error) return null;
+  return { code, coupon, discount: couponDiscount(coupon, subtotal) };
+}
+
+function applyCoupon(e) {
+  e.preventDefault();
+  const code = normalizeCode(el.couponInput.value);
+  if (!code || !state.store) return;
+  const { error } = findCoupon(state.store.coupons, code);
+  if (error) {
+    toast(error);
+    el.couponInput.animate(
+      [{ transform: 'translateX(0)' }, { transform: 'translateX(-6px)' }, { transform: 'translateX(5px)' }, { transform: 'translateX(0)' }],
+      { duration: 320, easing: 'ease-out' },
+    );
+    return;
+  }
+  el.couponInput.value = '';
+  el.couponInput.blur();
+  cart.setCoupon(code);
+  toast('Cupón aplicado');
+  if (!reducedMotion) {
+    el.sheetTotal.animate(
+      [{ transform: 'scale(1)' }, { transform: 'scale(1.12)' }, { transform: 'scale(1)' }],
+      { duration: 480, easing: 'cubic-bezier(.3,1.6,.5,1)' },
+    );
+  }
+}
+
+function whatsappNumber() { return state.store?.settings.whatsapp || CONFIG.whatsapp; }
 
 // ---------- Bolsa ----------
 function renderBag() {
@@ -393,7 +467,7 @@ function renderBag() {
   el.bag.setAttribute('aria-label', n ? `Abrir bolsa, ${n} prendas` : 'Abrir bolsa');
 
   if (!cart.items.length) {
-    el.sheetList.innerHTML = '<li class="sheet-empty">Tu bolsa está vacía.<br>Doble toque en una prenda para agregarla.</li>';
+    el.sheetList.innerHTML = '<li class="sheet-empty">Tu bolsa está vacía.<br>Elige tu talla y toca «Agregar».</li>';
   } else {
     el.sheetList.replaceChildren(...cart.items.map(item => {
       const li = document.createElement('li');
@@ -406,16 +480,48 @@ function renderBag() {
       mid.children[1].textContent = `Talla ${item.size} · ${item.color}${item.qty > 1 ? ` · x${item.qty}` : ''}`;
       const right = document.createElement('div');
       right.className = 'line-right';
-      right.innerHTML = '<span></span><button type="button" class="line-remove">Quitar</button>';
-      right.children[0].textContent = money.format(item.price * item.qty);
+      right.innerHTML = '<span class="line-price"></span><button type="button" class="line-remove">Quitar</button>';
+      const priceEl = right.children[0];
+      if (item.was > item.price) {
+        const was = document.createElement('s');
+        was.textContent = money.format(item.was * item.qty);
+        priceEl.append(was, ' ');
+        priceEl.classList.add('is-sale');
+      }
+      priceEl.append(money.format(item.price * item.qty));
       right.children[1].addEventListener('click', () => cart.remove(item.key));
       li.append(img, mid, right);
       return li;
     }));
   }
-  el.sheetTotal.textContent = money.format(cart.total());
-  el.checkout.disabled = !cart.items.length || !CONFIG.whatsapp;
-  el.checkoutHint.textContent = CONFIG.whatsapp ? 'WhatsApp' : 'Próximamente';
+
+  const has = cart.items.length > 0;
+  const subtotal = cart.total();
+  const applied = appliedCoupon(subtotal);
+  const discount = applied?.discount ?? 0;
+  const hasCoupons = !!state.store?.coupons.some(c => c.active && !couponExpired(c));
+
+  el.couponForm.hidden = !has || !hasCoupons || !!applied;
+  el.couponOn.hidden = !has || !applied;
+  if (applied) {
+    const { coupon: c } = applied;
+    el.couponCode.textContent = applied.code;
+    el.couponNote.textContent = subtotal < c.minTotal
+      ? `Desde ${money.format(c.minTotal)} · te faltan ${money.format(c.minTotal - subtotal)}`
+      : c.type === 'percent' ? `${c.value}% de descuento` : `${money.format(c.value)} de descuento`;
+  }
+
+  el.rowSub.hidden = el.rowCoupon.hidden = !(has && discount > 0);
+  el.sheetSub.textContent = money.format(subtotal);
+  el.sheetCoupon.textContent = `−${money.format(discount)}`;
+  el.sheetTotal.textContent = money.format(subtotal - discount);
+  const saved = has ? cart.saleSavings() + discount : 0;
+  el.sheetSave.hidden = saved <= 0;
+  el.sheetSave.textContent = `Ahorras ${money.format(saved)} en este pedido`;
+
+  const phone = whatsappNumber();
+  el.checkout.disabled = !has || !phone;
+  el.checkoutHint.textContent = phone ? 'WhatsApp' : 'Próximamente';
 }
 
 function openSheet() {
@@ -429,10 +535,18 @@ function closeSheet() {
 }
 
 function checkout() {
-  if (!CONFIG.whatsapp || !cart.items.length) return;
+  const phone = whatsappNumber();
+  if (!phone || !cart.items.length) return;
   const name = state.store?.settings.storeName ?? '';
+  const subtotal = cart.total();
+  const applied = appliedCoupon(subtotal);
+  const discount = applied?.discount ?? 0;
   const lines = cart.items.map(i =>
     `• ${i.name} — Talla ${i.size}${i.qty > 1 ? ` x${i.qty}` : ''} — ${money.format(i.price * i.qty)}`);
-  const text = `Hola ${name}, quiero hacer este pedido:\n${lines.join('\n')}\nTotal: ${money.format(cart.total())}`;
-  window.open(`https://wa.me/${CONFIG.whatsapp}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+  const sums = discount
+    ? [`Subtotal: ${money.format(subtotal)}`, `Cupón ${applied.code}: −${money.format(discount)}`]
+    : [];
+  const text = [`Hola ${name}, quiero hacer este pedido:`, ...lines, ...sums,
+    `Total: ${money.format(subtotal - discount)}`].join('\n');
+  window.open(`https://wa.me/${phone}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
 }

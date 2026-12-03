@@ -82,6 +82,7 @@ export function normalizeCatalog(raw = {}) {
       storeName: String(st.storeName ?? 'ImOthis'),
       marquee: (st.marquee ?? []).map(String).filter(t => t.trim()),
       whatsapp: String(st.whatsapp ?? '').replace(/\D/g, ''),
+      shuffle: st.shuffle !== false, // orden aleatorio por visitante
       sale: {
         active: !!st.sale?.active,
         title: String(st.sale?.title ?? 'Temporada de ofertas'),
@@ -97,12 +98,14 @@ export function normalizeCatalog(raw = {}) {
 // ---------- Registro de pedidos (data/pedidos.json, lo usa solo el panel) ----------
 // No guarda nombres, teléfonos ni direcciones: el repositorio es público.
 // Esos datos se quedan en el chat de WhatsApp.
+// Es la "base de datos" de ventas por ahora: no se recorta, y cada pedido es
+// un registro plano fácil de importar después a otra base de datos.
 export const ORDERS_PATH = 'data/pedidos.json';
-export const ORDERS_KEEP = 300;
 export const ORDER_STATUS = {
   pendiente: 'Por pagar',
   pagado: 'Pagado',
   enviado: 'Enviado',
+  entregado: 'Entregado',
   cancelado: 'Cancelado',
 };
 
@@ -122,7 +125,7 @@ export function normalizeOrders(raw = {}) {
       total: Math.max(0, Math.round(Number(o.total) || 0)),
       hidden: Array.isArray(o.hidden) ? o.hidden.map(String) : [],
       history: Array.isArray(o.history) ? o.history : [],
-    })).slice(-ORDERS_KEEP),
+    })),
   };
 }
 

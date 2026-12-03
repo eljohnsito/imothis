@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1600" width="1200" height="1600">
+  <!--
+    Plantilla de fotos ImOthis — formato 3:4 (1200 × 1600 px recomendado).
+    La tienda recorta cualquier foto a 3:4 por el centro y difumina los bordes.
+    Medidas tomadas de las fotos actuales para que todas las prendas se vean del mismo tamaño.
+  -->
+  <defs>
+    <linearGradient id="fadeL" x1="0" x2="1"><stop offset="0" stop-color="#c4342a" stop-opacity=".55"/><stop offset="1" stop-color="#c4342a" stop-opacity="0"/></linearGradient>
+    <linearGradient id="fadeR" x1="1" x2="0"><stop offset="0" stop-color="#c4342a" stop-opacity=".55"/><stop offset="1" stop-color="#c4342a" stop-opacity="0"/></linearGradient>
+    <linearGradient id="fadeT" y1="0" y2="1" x1="0" x2="0"><stop offset="0" stop-color="#c4342a" stop-opacity=".55"/><stop offset="1" stop-color="#c4342a" stop-opacity="0"/></linearGradient>
+    <linearGradient id="fadeB" y1="1" y2="0" x1="0" x2="0"><stop offset="0" stop-color="#c4342a" stop-opacity=".55"/><stop offset="1" stop-color="#c4342a" stop-opacity="0"/></linearGradient>
+    <style>
+      text { font-family: Arial, Helvetica, sans-serif; font-weight: 700; paint-order: stroke; stroke: #fff; stroke-width: 6px; stroke-linejoin: round; }
+      .lbl { font-size: 30px; fill: #121212; }
+      .sm { font-size: 24px; fill: #121212; font-weight: 600; }
+      .red { fill: #a3261e; }
+      .grn { fill: #11612b; }
+    </style>
+  </defs>
+
+  <!-- Zonas que se difuminan en la tienda -->
+  <rect x="0" y="0" width="120" height="1600" fill="url(#fadeL)"/>
+  <rect x="1080" y="0" width="120" height="1600" fill="url(#fadeR)"/>
+  <rect x="0" y="0" width="1200" height="56" fill="url(#fadeT)"/>
+  <rect x="0" y="1392" width="1200" height="208" fill="url(#fadeB)"/>
+
+  <!-- Zona nítida -->
+  <rect x="120" y="56" width="960" height="1336" fill="none" stroke="#c4342a" stroke-width="3" stroke-dasharray="14 10"/>
+
+  <!-- Eje central -->
+  <line x1="600" y1="0" x2="600" y2="1600" stroke="#121212" stroke-width="3" stroke-dasharray="22 14" opacity=".75"/>
+
+  <!-- Gancho -->
+  <line x1="470" y1="70" x2="730" y2="70" stroke="#121212" stroke-width="3" opacity=".8"/>
+  <circle cx="600" cy="70" r="12" fill="none" stroke="#121212" stroke-width="4"/>
+  <text class="sm" x="745" y="80">Punta del gancho</text>
+
+  <!-- Hombros -->
+  <line x1="120" y1="290" x2="1080" y2="290" stroke="#121212" stroke-width="3" opacity=".8"/>
+  <text class="lbl" x="140" y="276">Hombros (18%)</text>
+
+  <!-- Cuerpo de la prenda: 60% del ancho -->
+  <rect x="240" y="290" width="720" height="1120" fill="none" stroke="#121212" stroke-width="3" stroke-dasharray="8 10" opacity=".7"/>
+  <line x1="240" y1="860" x2="960" y2="860" stroke="#121212" stroke-width="2" opacity=".5"/>
+  <path d="M240 860 l18 -12 v24 Z M960 860 l-18 -12 v24 Z" fill="#121212" opacity=".7"/>
+  <text class="lbl" x="600" y="848" text-anchor="middle">Cuerpo ≈ 60% del ancho</text>
+  <text class="sm" x="600" y="896" text-anchor="middle">costado con costado (sin mangas)</text>
+
+  <!-- Mangas -->
+  <text class="sm red" x="130" y="560">Mangas:</text>
+  <text class="sm red" x="130" y="590">máx. hasta</text>
+  <text class="sm red" x="130" y="620">la línea roja</text>
+
+  <!-- Ruedo -->
+  <rect x="120" y="1376" width="960" height="64" fill="#1d7a3a" opacity=".22"/>
+  <line x1="120" y1="1408" x2="1080" y2="1408" stroke="#1d7a3a" stroke-width="3"/>
+  <text class="lbl grn" x="600" y="1366" text-anchor="middle">Borde de abajo aquí (86–90%)</text>
+  <text class="sm" x="600" y="1478" text-anchor="middle">empieza a difuminarse: se ve como que flota</text>
+
+  <!-- Leyenda -->
+  <text class="sm red" x="600" y="1560" text-anchor="middle">Rojo = se difumina en la tienda · Foto vertical 3:4 · Fondo liso</text>
+</svg>

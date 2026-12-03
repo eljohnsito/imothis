@@ -2,6 +2,40 @@
 // - Arrastre 1:1 con el dedo, rebote en los extremos y "flick" para pasar rápido.
 // - Las prendas se balancean como péndulo según la aceleración del riel.
 // - Un toque gira la prenda (frente/espalda).
+// - Con 3 o más prendas el riel es un ciclo: después de la última vuelve la primera.
+
+// Zona nítida de la foto; fuera de ella se difumina. La plantilla de fotos
+// (admin/plantilla-fotos.svg) usa estas mismas medidas.
+export const FADE = { side: 0.1, top: 0.035, bottom: 0.87 };
+
+// Dibuja la foto recortada a 3:4 (como object-fit: cover) con los bordes
+// difuminados "horneados". La usan el perchero y el panel (revisar encuadre).
+export function drawFaded(canvas, img, maxW = 900) {
+  const W = Math.min(img.naturalWidth, maxW);
+  const H = Math.round(W * 4 / 3);
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  const r = Math.max(W / img.naturalWidth, H / img.naturalHeight);
+  const dw = img.naturalWidth * r, dh = img.naturalHeight * r;
+  ctx.drawImage(img, (W - dw) / 2, (H - dh) / 2, dw, dh);
+  ctx.globalCompositeOperation = 'destination-in';
+  const h = ctx.createLinearGradient(0, 0, W, 0);
+  h.addColorStop(0, 'rgba(0,0,0,0)');
+  h.addColorStop(FADE.side, '#000');
+  h.addColorStop(1 - FADE.side, '#000');
+  h.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = h;
+  ctx.fillRect(0, 0, W, H);
+  const v = ctx.createLinearGradient(0, 0, 0, H);
+  v.addColorStop(0, 'rgba(0,0,0,0)');
+  v.addColorStop(FADE.top, '#000');
+  v.addColorStop(FADE.bottom, '#000');
+  v.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = v;
+  ctx.fillRect(0, 0, W, H);
+  ctx.globalCompositeOperation = 'source-over';
+}
 
 export function createRack(stage, track, opts = {}) {
   const {
@@ -13,8 +47,16 @@ export function createRack(stage, track, opts = {}) {
   } = opts;
 
   let slides = [];
-  let index = 0;
+  let index = 0;        // en modo ciclo puede crecer sin límite; la prenda real es cur()
   let pos = 0;          // posición continua (0 = primera prenda)
+  let loop = false;     // ciclo infinito (desde 3 prendas)
+  const mod = (a, n) => ((a % n) + n) % n;
+  const cur = () => (loop ? mod(index, slides.length) : index);
+  // distancia de la prenda i a la posición p, por el camino más corto en el ciclo
+  const dist = (i, p) => {
+    const d = i - p;
+    return loop ? mod(d + slides.length / 2, slides.length) - slides.length / 2 : d;
+  };
   let vel = 0;          // prendas por segundo
   let prevPos = 0;
   let spacing = 300;    // px entre prendas
@@ -27,7 +69,7 @@ export function createRack(stage, track, opts = {}) {
   let drag = null;
 
   // ---------- DOM ----------
-  function setItems(items, startIndex = 0) {
+  function setItems(items, startIndex = 0, { intro = true } = {}) {
     track.replaceChildren();
     slides = items.map((item, i) => {
       const fig = document.createElement('figure');
@@ -53,20 +95,21 @@ export function createRack(stage, track, opts = {}) {
       return s;
     });
 
-    index = clamp(startIndex);
+    loop = slides.length >= 3;
+    index = Math.max(0, Math.min(slides.length - 1, startIndex));
     pos = prevPos = index;
-    vel = 0; theta = 0; thetaV = reducedMotion ? 0 : 28; accS = 0; trackVelPrev = 0;
+    vel = 0; theta = 0; thetaV = reducedMotion || !intro ? 0 : 28; accS = 0; trackVelPrev = 0;
     measure();
     render();
 
-    if (!reducedMotion) {
+    if (!reducedMotion && intro) {
       slides.forEach((s, i) => s.fig.animate(
         [{ translate: '0 -40px' }, { translate: '0 0' }],
-        { duration: 900, delay: Math.abs(i - index) * 90, easing: 'cubic-bezier(.2,.9,.25,1.12)', fill: 'backwards' },
+        { duration: 900, delay: Math.abs(dist(i, index)) * 90, easing: 'cubic-bezier(.2,.9,.25,1.12)', fill: 'backwards' },
       ));
     }
     kick();
-    onIndexChange(index, 0);
+    onIndexChange(cur(), 0);
   }
 
   // Cada cara es un <canvas> con la foto y los bordes ya difuminados "horneados".
@@ -87,34 +130,6 @@ export function createRack(stage, track, opts = {}) {
     }, { once: true });
     img.src = src;
     return canvas;
-  }
-
-  function drawFaded(canvas, img) {
-    const W = Math.min(img.naturalWidth, 900);
-    const H = Math.round(W * 4 / 3);
-    canvas.width = W;
-    canvas.height = H;
-    const ctx = canvas.getContext('2d');
-    // recorte tipo object-fit: cover a 3:4
-    const r = Math.max(W / img.naturalWidth, H / img.naturalHeight);
-    const dw = img.naturalWidth * r, dh = img.naturalHeight * r;
-    ctx.drawImage(img, (W - dw) / 2, (H - dh) / 2, dw, dh);
-    ctx.globalCompositeOperation = 'destination-in';
-    const h = ctx.createLinearGradient(0, 0, W, 0);
-    h.addColorStop(0, 'rgba(0,0,0,0)');
-    h.addColorStop(0.1, '#000');
-    h.addColorStop(0.9, '#000');
-    h.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = h;
-    ctx.fillRect(0, 0, W, H);
-    const v = ctx.createLinearGradient(0, 0, 0, H);
-    v.addColorStop(0, 'rgba(0,0,0,0)');
-    v.addColorStop(0.035, '#000');
-    v.addColorStop(0.87, '#000');
-    v.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = v;
-    ctx.fillRect(0, 0, W, H);
-    ctx.globalCompositeOperation = 'source-over';
   }
 
   // Color del fondo de la foto (promedio de los bordes) para fundir la página con ella.
@@ -146,8 +161,11 @@ export function createRack(stage, track, opts = {}) {
   }
 
   function toneAt(p) {
-    const i0 = Math.max(0, Math.min(slides.length - 1, Math.floor(p)));
-    const i1 = Math.min(slides.length - 1, i0 + 1);
+    const n = slides.length;
+    if (!n) return null;
+    const i0 = loop ? mod(Math.floor(p), n) : Math.max(0, Math.min(n - 1, Math.floor(p)));
+    const i1 = loop ? mod(i0 + 1, n) : Math.min(n - 1, i0 + 1);
+    p = loop ? i0 + (p - Math.floor(p)) : p;
     const a = toneOf(i0), b = toneOf(i1) || a;
     if (!a) return null;
     const t = Math.max(0, Math.min(1, p - i0));
@@ -166,7 +184,7 @@ export function createRack(stage, track, opts = {}) {
   function render() {
     for (let i = 0; i < slides.length; i++) {
       const s = slides[i];
-      const d = i - pos;
+      const d = dist(i, pos);
       const ad = Math.abs(d);
       if (ad > 2.4) {
         if (!s.hidden) { s.fig.style.visibility = 'hidden'; s.hidden = true; }
@@ -180,7 +198,7 @@ export function createRack(stage, track, opts = {}) {
       s.fig.style.zIndex = String(100 - Math.round(ad * 10));
       s.hang.style.transform = `rotate(${(theta * (1 - 0.3 * k)).toFixed(3)}deg)`;
     }
-    onProgress(pos);
+    onProgress(loop ? mod(pos, slides.length) : pos);
   }
 
   // ---------- Física ----------
@@ -228,14 +246,14 @@ export function createRack(stage, track, opts = {}) {
   }
 
   // ---------- Navegación ----------
-  function clamp(i) { return Math.max(0, Math.min(slides.length - 1, i)); }
+  function clamp(i) { return loop ? i : Math.max(0, Math.min(slides.length - 1, i)); }
 
   function goTo(i) {
     const next = clamp(i);
     if (next !== index) {
       const dir = Math.sign(next - index);
       index = next;
-      onIndexChange(index, dir);
+      onIndexChange(cur(), dir);
       if (navigator.vibrate) try { navigator.vibrate(6); } catch {}
     }
     kick();
@@ -244,7 +262,7 @@ export function createRack(stage, track, opts = {}) {
   // Giro: la cara nueva entra deslizándose suavemente desde un lado con un
   // fundido, la anterior se desliza hacia el otro, y la prenda se mece en el
   // gancho. Sin cambiar de tamaño ni rotación 3D (no se nota el fondo de la foto).
-  function flip(i = index) {
+  function flip(i = cur()) {
     const s = slides[i];
     if (!s) return null;
     if (!s.hasBack) { nudge(); return null; }
@@ -294,6 +312,9 @@ export function createRack(stage, track, opts = {}) {
   }
 
   // ---------- Gestos ----------
+  // mantener presionada la foto no abre el menú de "guardar imagen"
+  stage.addEventListener('contextmenu', e => { if (e.pointerType !== 'mouse') e.preventDefault(); });
+
   stage.addEventListener('pointerdown', e => {
     if (e.button !== 0 || drag || e.target.closest('button')) return;
     drag = {
@@ -301,7 +322,7 @@ export function createRack(stage, track, opts = {}) {
       pos, start: index, t: performance.now(), moved: false,
       target: e.target.closest('.slide'),
     };
-    stage.setPointerCapture(e.pointerId);
+    try { stage.setPointerCapture(e.pointerId); } catch {}
     stage.classList.add('is-dragging');
     kick();
   });
@@ -312,8 +333,8 @@ export function createRack(stage, track, opts = {}) {
     if (Math.abs(dx) > 8 || Math.abs(e.clientY - drag.y) > 8) drag.moved = true;
     let p = drag.pos - dx / spacing;
     const max = slides.length - 1;
-    if (p < 0) p *= 0.32;                        // rebote al inicio
-    else if (p > max) p = max + (p - max) * 0.32; // rebote al final
+    if (!loop && p < 0) p *= 0.32;                        // rebote al inicio
+    else if (!loop && p > max) p = max + (p - max) * 0.32; // rebote al final
     pos = p;
   });
 
@@ -326,8 +347,8 @@ export function createRack(stage, track, opts = {}) {
     if (!d.moved && e.type === 'pointerup' && performance.now() - d.t < 450) {
       pos = d.pos;
       const tapped = d.target ? Number(d.target.dataset.i) : -1;
-      if (tapped === index) onTap(index, e.clientX, e.clientY);
-      else if (tapped >= 0) goTo(tapped);
+      if (tapped === cur()) onTap(cur(), e.clientX, e.clientY);
+      else if (tapped >= 0) goTo(index + Math.round(dist(tapped, index)));
       kick();
       return;
     }
@@ -367,7 +388,8 @@ export function createRack(stage, track, opts = {}) {
     hasBack: i => !!slides[i]?.hasBack,
     face: i => (slides[i] ? (slides[i].back ? slides[i].faces.back : slides[i].faces.front) : null),
     toneAt,
-    get index() { return index; },
+    get index() { return cur(); },
     get count() { return slides.length; },
+    get loops() { return loop; },
   };
 }

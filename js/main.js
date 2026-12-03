@@ -14,6 +14,7 @@ const EASE = 'cubic-bezier(.2,.8,.2,1)';
 
 const el = {
   brand: $('[data-brand]'), cats: $('#cats'), cur: $('#cur'), total: $('#total'),
+  sizeChip: $('#sizeChip'), sizeChipLabel: $('#sizeChipLabel'),
   stage: $('#stage'), track: $('#track'), prev: $('#prevBtn'), next: $('#nextBtn'),
   hint: $('#hint'), faceTag: $('#faceTag'), faceTagText: $('#faceTagText'),
   stageMsg: $('#stageMsg'), progress: $('#progressBar'),
@@ -31,7 +32,11 @@ const el = {
 };
 
 const SALE_ID = '__ofertas'; // pestaña virtual con todas las prendas rebajadas
-const state = { store: null, products: [], index: 0, category: null, size: new Map() };
+const state = {
+  store: null, products: [], index: 0, category: null,
+  size: new Map(),   // talla elegida por prenda
+  sizeFilter: null,  // "mi talla": solo se muestran prendas con esa talla disponible
+};
 const current = () => state.products[state.index];
 
 const rack = createRack(el.stage, el.track, {
@@ -98,6 +103,8 @@ async function init() {
   }
 
   state.store = storefront(catalog);
+  // cada visitante ve las prendas en un orden distinto (fijo durante su visita)
+  if (state.store.settings.shuffle !== false) state.store.products = sessionShuffle(state.store.products);
   const { settings, categories, products } = state.store;
   document.title = settings.storeName;
   el.brand.textContent = settings.storeName;
@@ -156,17 +163,82 @@ async function selectCategory(id, animate) {
     await out.finished;
   }
 
-  state.products = id === SALE_ID
+  showList(listFor(id), 0, true);
+  out?.cancel();
+}
+
+function listFor(id) {
+  const base = id === SALE_ID
     ? state.store.products.filter(isOnSale)
     : state.store.products.filter(p => p.category === id);
-  el.total.textContent = pad(state.products.length);
-  el.progress.style.width = `${100 / Math.max(1, state.products.length)}%`;
-  rack.setItems(state.products.map(p => ({
+  return base.filter(fitsSize);
+}
+
+function showList(list, startIndex, intro) {
+  state.products = list;
+  el.total.textContent = pad(list.length);
+  el.progress.style.width = `${100 / Math.max(1, list.length)}%`;
+  const empty = !list.length;
+  el.stageMsg.hidden = !empty;
+  if (empty) el.stageMsg.textContent = `No hay prendas en talla ${state.sizeFilter} en esta sección. Toca «Talla ${state.sizeFilter} ✕» arriba para ver todas.`;
+  document.querySelector('.info').style.visibility = empty ? 'hidden' : '';
+  el.faceTag.hidden = true;
+  rack.setItems(list.map(p => ({
     front: p.colors[0].images.front,
     back: p.colors[0].images.back,
     alt: p.name,
-  })));
-  out?.cancel();
+  })), startIndex, { intro });
+}
+
+// ---------- Orden aleatorio ----------
+// Barajado con una semilla por visita: el orden cambia entre personas, pero no
+// mientras la misma persona navega (si no, se perdería al cambiar de pestaña).
+function sessionShuffle(list) {
+  let seed = 0;
+  try { seed = Number(sessionStorage.getItem('imothis.seed')) || 0; } catch {}
+  if (!seed) {
+    seed = Math.floor(Math.random() * 2 ** 31) + 1;
+    try { sessionStorage.setItem('imothis.seed', String(seed)); } catch {}
+  }
+  let a = seed >>> 0;
+  const rand = () => { // mulberry32
+    a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const out = [...list];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+
+// ---------- Mi talla ----------
+// Al elegir una talla, el perchero muestra solo prendas que la tienen disponible.
+const catSizes = p => state.store.categories.find(c => c.id === p.category)?.sizes ?? [];
+// prendas de otra familia de tallas (ej. jeans 30/32) no se esconden por una talla de camiseta
+const fitsSize = p => !state.sizeFilter || !catSizes(p).includes(state.sizeFilter) || stockOf(p, state.sizeFilter) > 0;
+
+function chosenSize(p) {
+  const picked = state.size.get(p.id);
+  if (picked && stockOf(p, picked) > 0) return picked;
+  const f = state.sizeFilter;
+  return f && stockOf(p, f) > 0 ? f : null;
+}
+
+function setSizeFilter(label) {
+  if (state.sizeFilter === label) return;
+  const keep = current();
+  const before = state.products.length;
+  state.sizeFilter = label;
+  el.sizeChip.hidden = !label;
+  el.sizeChipLabel.textContent = label ?? '';
+  const list = listFor(state.category);
+  showList(list, Math.max(0, list.indexOf(keep)), false);
+  if (!reducedMotion) el.track.animate([{ opacity: 0.35 }, { opacity: 1 }], { duration: 380, easing: EASE });
+  if (label && list.length < before) toast(`Solo prendas en talla ${label}`);
 }
 
 // ---------- Ficha de producto ----------
@@ -176,8 +248,8 @@ function renderProduct(dir = 0) {
   const color = p.colors[0];
 
   el.cur.textContent = pad(state.index + 1);
-  el.prev.disabled = state.index === 0;
-  el.next.disabled = state.index === state.products.length - 1;
+  el.prev.disabled = !rack.loops && state.index === 0;
+  el.next.disabled = !rack.loops && state.index === state.products.length - 1;
 
   el.badge.hidden = !isNew(p);
   setName(p.name, dir);
@@ -232,7 +304,7 @@ function setName(name, dir) {
 }
 
 function renderSizes(p) {
-  const chosen = state.size.get(p.id);
+  const chosen = chosenSize(p);
   el.sizes.replaceChildren(...p.sizes.map(s => {
     const b = document.createElement('button');
     b.type = 'button';
@@ -244,6 +316,7 @@ function renderSizes(p) {
     if (b.disabled) b.setAttribute('aria-label', `${s.label}, agotada`);
     b.addEventListener('click', () => {
       state.size.set(p.id, s.label);
+      setSizeFilter(s.label);
       renderSizes(p);
       renderAdd(p);
     });
@@ -275,6 +348,7 @@ function renderFaceTag() {
 // ---------- Acciones ----------
 function bindUi() {
   el.stage.addEventListener('pointerdown', hideHint, { once: true });
+  el.sizeChip.addEventListener('click', () => setSizeFilter(null));
   el.prev.addEventListener('click', () => rack.prev());
   el.next.addEventListener('click', () => rack.next());
   el.add.addEventListener('click', addToBag);
@@ -297,7 +371,7 @@ function addToBag() {
   const p = current();
   if (!p || totalStock(p) === 0) { toast('Agotado'); return; }
 
-  let size = state.size.get(p.id);
+  let size = chosenSize(p);
   const available = p.sizes.filter(s => s.stock > 0);
   if (!size && available.length === 1) {
     size = available[0].label;

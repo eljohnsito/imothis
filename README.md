@@ -1,7 +1,8 @@
 # ImOthis — tienda web
 
-Tienda pensada para celular: las prendas cuelgan de un riel, se cambian deslizando y
-**un toque** las gira (frente/espalda). Pestaña roja **Ofertas** con las prendas rebajadas,
+Tienda pensada para celular: las prendas cuelgan de un riel, se cambian deslizando (en ciclo,
+sin final) y **un toque** las gira (frente/espalda). Cada visitante las ve en otro orden y, al
+elegir una talla, solo ve prendas que la tienen disponible. Pestaña roja **Ofertas** con las prendas rebajadas,
 campaña con cuenta regresiva real y **cupones** de descuento en la bolsa.
 
 - Tienda: https://eljohnsito.github.io/imothis/
@@ -16,8 +17,15 @@ Desde el celular o la laptop, en `/admin/`:
 - **Pedidos**: cada mensaje de WhatsApp trae un enlace privado (`/admin/#pedido=…`) que solo
   se abre con tu clave. Muestra el pedido con los **precios reales del catálogo** (el texto del
   mensaje se puede editar; el enlace no lleva precios). «Aceptar pedido» aparta el stock (si una
-  prenda se agota se oculta sola) y queda **Por pagar → Pagado → Enviado**; «Cancelar» devuelve
-  el stock. El registro está en `data/pedidos.json` y no guarda nombres, teléfonos ni direcciones.
+  prenda se agota se oculta sola) y queda **Por pagar → Pagado → Enviado → Entregado**. Si el
+  cliente se lleva menos, «editar pedido» quita prendas y las devuelve al stock; «Cancelar»
+  devuelve todo. El registro (`data/pedidos.json`) es la base de datos de ventas por ahora: no se
+  recorta, no guarda nombres, teléfonos ni direcciones, y se descarga en Excel (una fila por prenda
+  vendida) o JSON para pasarlo luego a otra base de datos.
+- **Fotos**: «Revisar encuadre» en el editor muestra la foto recortada como en la tienda, con
+  guías (eje central, gancho, hombros 18 %, cuerpo 60 %, borde de abajo 86–90 %, zonas que se
+  difuminan) y otra prenda en transparencia para igualar tamaños. Plantilla descargable:
+  `admin/plantilla-fotos.svg` (o PNG desde el botón «Plantilla»).
 - **Ofertas**: campaña (frase + fecha de cierre; la cinta se pone roja con cuenta regresiva y
   se apaga sola al terminar), descuento rápido por categoría (%), y cupones (% o valor fijo,
   compra mínima, vencimiento). El código del cupón no queda visible en la página pública:

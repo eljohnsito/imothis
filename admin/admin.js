@@ -5,6 +5,7 @@ import {
   decodeOrder, findCoupon, couponDiscount, stockOf, totalStock,
   normalizeOrders, ORDERS_PATH, ORDER_STATUS,
 } from '../js/data/schema.js';
+import { drawFaded } from '../js/rack.js';
 import { GitHub } from './github.js';
 import { prepareImage } from './images.js';
 
@@ -34,6 +35,7 @@ const S = {
   orderFromLink: false,
   orders: { orders: [] },        // registro de pedidos (data/pedidos.json)
   ordersFilter: 'activos',
+  editing: null,                 // { id, items } mientras se edita un pedido aceptado
 };
 
 // Los códigos de cupón solo se guardan en claro en ESTE dispositivo, para que
@@ -147,6 +149,9 @@ function readOrderFromHash() {
   const m = location.hash.match(/pedido=([\w-]+)/);
   S.order = m ? decodeOrder(m[1]) : null;
   S.orderFromLink = !!S.order;
+  S.editing = null;
+  // tope para «+»: lo que pidió el cliente
+  if (S.order) for (const it of S.order.items) it.max = it.qty;
   if (m && !S.order) toast('Este enlace de pedido está incompleto o dañado.', 4000);
 }
 
@@ -516,6 +521,16 @@ function openEditor(id) {
         h('div', { class: 'photos' }, photoTile('front', 'Frente', false), photoTile('back', 'Espalda', true)),
         errors.images && h('span', { class: 'error' }, errors.images),
         h('p', { class: 'photo-help' }, 'Mejor: foto vertical, prenda colgada, fondo liso. Puedes tomarla con la cámara.'),
+        h('div', { class: 'frame-links' },
+          p.colors[0].images.front && h('button', {
+            class: 'btn btn-ghost btn-sm', type: 'button',
+            onclick: () => frameCheck(p.colors[0].images.front, p.id),
+          }, 'Revisar encuadre'),
+          p.colors[0].images.back && h('button', {
+            class: 'btn btn-ghost btn-sm', type: 'button',
+            onclick: () => frameCheck(p.colors[0].images.back, p.id),
+          }, 'Encuadre espalda'),
+          h('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: downloadTemplatePng }, 'Plantilla')),
 
         field('Nombre', h('input', {
           class: 'input', value: p.name, placeholder: 'Ej. Polo Piqué Negro', maxlength: 60,
@@ -569,6 +584,91 @@ function openEditor(id) {
   }
 
   draw();
+}
+
+// ---------- Revisar encuadre ----------
+// Muestra la foto recortada igual que en la tienda, con la plantilla encima y
+// (opcional) otra prenda en transparencia para igualar tamaños.
+const TEMPLATE_SRC = 'plantilla-fotos.svg';
+
+function drawCover(canvas, img, W = 1200) {
+  const H = Math.round(W * 4 / 3);
+  canvas.width = W;
+  canvas.height = H;
+  const r = Math.max(W / img.naturalWidth, H / img.naturalHeight);
+  const dw = img.naturalWidth * r, dh = img.naturalHeight * r;
+  canvas.getContext('2d').drawImage(img, (W - dw) / 2, (H - dh) / 2, dw, dh);
+}
+
+function frameCheck(path, currentId) {
+  const o = { guides: true, store: false, ref: '' };
+  const photo = h('canvas', { class: 'frame-photo' });
+  const ref = h('canvas', { class: 'frame-ref', hidden: true });
+  const guides = h('img', { class: 'frame-guides', src: TEMPLATE_SRC, alt: '' });
+  const img = new Image();
+  const others = S.draft.products.filter(x => x.id !== currentId && x.colors[0].images.front);
+
+  const ov = h('div', { class: 'frame', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Revisar encuadre' });
+  const close = () => { ov.remove(); document.removeEventListener('keydown', onKey); };
+  const onKey = e => { if (e.key === 'Escape') close(); };
+  document.addEventListener('keydown', onKey);
+
+  const paint = () => {
+    if (img.naturalWidth) (o.store ? drawFaded(photo, img, 1200) : drawCover(photo, img));
+    guides.hidden = !o.guides;
+  };
+  const loadRef = id => {
+    o.ref = id;
+    ref.hidden = !id;
+    if (!id) return;
+    const x = S.draft.products.find(p => p.id === id);
+    const ri = new Image();
+    ri.onload = () => drawCover(ref, ri, 900);
+    ri.src = imgSrc(x.colors[0].images.front);
+  };
+  img.onload = paint;
+  img.src = imgSrc(path);
+
+  const toggle = (label, key) => h('button', {
+    class: 'chip', type: 'button', 'aria-pressed': String(o[key]),
+    onclick: e => { o[key] = !o[key]; e.currentTarget.setAttribute('aria-pressed', String(o[key])); paint(); },
+  }, label);
+
+  ov.append(
+    h('div', { class: 'frame-top' },
+      h('b', {}, 'Revisar encuadre'),
+      h('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: close }, 'Listo')),
+    h('div', { class: 'frame-stage' }, photo, ref, guides),
+    h('div', { class: 'chips frame-chips' },
+      toggle('Guías', 'guides'),
+      toggle('Como en la tienda', 'store')),
+    others.length && h('label', { class: 'field' }, h('span', {}, 'Comparar con otra prenda'),
+      h('select', { class: 'input', onchange: e => loadRef(e.target.value) },
+        h('option', { value: '' }, 'Ninguna'),
+        others.map(x => h('option', { value: x.id }, x.name)))),
+    h('ul', { class: 'frame-tips' },
+      h('li', {}, 'Gancho en el eje central, con la punta en la línea de arriba.'),
+      h('li', {}, 'Hombros sobre la línea del 18% y el cuerpo dentro del recuadro punteado.'),
+      h('li', {}, 'Borde de abajo en la franja verde: así se difumina igual que las demás.'),
+      h('li', {}, 'Lo que cae en rojo se desvanece en la tienda.')),
+  );
+  document.body.append(ov);
+}
+
+async function downloadTemplatePng() {
+  try {
+    const img = new Image();
+    img.src = TEMPLATE_SRC;
+    await img.decode();
+    const c = document.createElement('canvas');
+    c.width = 1200; c.height = 1600;
+    c.getContext('2d').drawImage(img, 0, 0, 1200, 1600);
+    const blob = await new Promise(r => c.toBlob(r, 'image/png'));
+    download('plantilla-fotos-imothis.png', blob, 'image/png');
+    toast('Plantilla descargada (1200 × 1600, fondo transparente)', 3000);
+  } catch {
+    window.open(TEMPLATE_SRC, '_blank', 'noopener');
+  }
 }
 
 // ---------- Categorías ----------
@@ -856,6 +956,9 @@ function viewStore() {
             class: 'input', value: st.storeName, maxlength: 30,
             oninput: e => { st.storeName = e.target.value; refreshBar(); },
           }))),
+      h('div', { class: 'toggles' },
+        switchEl(st.shuffle, v => { st.shuffle = v; refreshBar(); },
+          h('span', {}, 'Orden aleatorio', h('small', {}, 'Cada visitante ve las prendas en otro orden, así no todos ven primero la misma. Apágalo para usar el orden de «Prendas».')))),
       h('button', { class: 'backup', onclick: () => go('backups') },
         h('div', {}, h('b', {}, 'Respaldos del catálogo'), h('small', {}, `Las últimas ${CONFIG.catalogBackups} versiones, por si algo sale mal`)),
         icon('history', 20)),
@@ -986,11 +1089,13 @@ function viewOrderCheck(o) {
     o.t && h('p', { class: 'intro' }, `Hecho el ${fmtDateTime(o.t)}`),
     h('div', { class: 'stack' },
       h('div', { class: 'card' },
-        lines.map(l => {
+        lines.map((l, i) => {
           const issue = problem(l);
           return orderLine(l.p, l.p?.name ?? l.productId, l.size, l.qty, l.p ? l.p.price * l.qty : null,
-            issue ? h('small', { class: 'warn' }, issue) : h('small', { class: 'ok' }, `Hay ${l.stock} en talla ${l.size}`));
-        })),
+            issue ? h('small', { class: 'warn' }, issue) : h('small', { class: 'ok' }, `Hay ${l.stock} en talla ${l.size}`),
+            qtyControl(o.items, o.items[i], render));
+        }),
+        h('p', { class: 'photo-help', style: 'margin:0' }, '¿Al final se lleva menos? Ajusta aquí antes de aceptar.')),
       orderSumCard(t.subtotal, o.coupon, t.discount, t.couponMsg, t.total,
         'Cobra este total, no el del mensaje: aquí los precios salen de tu catálogo y nadie los puede editar.',
         saleEndedSince && h('p', { class: 'warn' }, 'La campaña de ofertas terminó después de este pedido: si una prenda volvió a su precio normal, decide si le respetas el de oferta.')),
@@ -1002,10 +1107,20 @@ function viewOrderCheck(o) {
 }
 
 function viewOrderRecord(r) {
-  const steps = ['pendiente', 'pagado', 'enviado'];
+  const steps = ['pendiente', 'pagado', 'enviado', 'entregado'];
   const reached = steps.indexOf(r.status);
   const when = st => r.history.filter(x => x.status === st).pop()?.at;
-  const next = { pendiente: ['pagado', 'Ya pagó ✓'], pagado: ['enviado', 'Marcar enviado'] }[r.status];
+  const next = {
+    pendiente: ['pagado', 'Ya pagó ✓'],
+    pagado: ['enviado', 'Marcar enviado'],
+    enviado: ['entregado', 'Marcar entregado ✓'],
+  }[r.status];
+  const open = r.status === 'pendiente' || r.status === 'pagado';
+  const editing = S.editing?.id === r.id ? S.editing : null;
+  const items = editing ? editing.items : r.items;
+  const subtotal = items.reduce((n, i) => n + i.price * i.qty, 0);
+  const discount = editing ? recomputeDiscount(r, subtotal) : r.discount;
+  const edits = r.history.filter(x => x.status === 'editado');
 
   return h('section', {},
     orderHead(r.id, statusPill(r.status)),
@@ -1015,30 +1130,107 @@ function viewOrderRecord(r) {
       : h('ol', { class: 'steps' }, steps.map((st, i) => h('li', { class: i <= reached ? 'is-done' : '' },
         h('b', {}, ORDER_STATUS[st]), when(st) && h('small', {}, fmtDateTime(Date.parse(when(st))))))),
     h('div', { class: 'stack' },
-      h('div', { class: 'card' },
-        r.items.map(i => {
+      h('div', { class: `card${editing ? ' is-editing' : ''}` },
+        items.map(i => {
           const p = S.draft.products.find(x => x.id === i.productId);
-          return orderLine(p, i.name, i.size, i.qty, i.price * i.qty, null);
-        })),
-      orderSumCard(r.items.reduce((n, i) => n + i.price * i.qty, 0), r.coupon, r.discount, '', r.total,
-        r.status === 'pendiente' ? 'Antes de marcarlo pagado, revisa en tu app del banco que la plata llegó. No te fíes de capturas.' : null),
-      next && h('button', { class: 'btn btn-primary btn-block', disabled: S.busy, onclick: () => setOrderStatus(r, next[0]) }, next[1]),
-      (r.status === 'pendiente' || r.status === 'pagado') && h('button', {
-        class: 'btn btn-danger btn-block', disabled: S.busy, onclick: () => cancelOrder(r),
-      }, 'Cancelar pedido (devuelve el stock)'),
-      h('button', { class: 'btn btn-ghost btn-block', onclick: closeOrder }, 'Ver todos los pedidos'),
+          return orderLine(p, i.name, i.size, i.qty, i.price * i.qty, null,
+            editing ? qtyControl(editing.items, i, render) : null);
+        }),
+        edits.length ? h('p', { class: 'photo-help', style: 'margin:0' },
+          edits.map(e => `${fmtDateTime(Date.parse(e.at))}: ${e.note}`).join(' · ')) : null),
+      orderSumCard(subtotal, r.coupon, discount, '', subtotal - discount,
+        editing ? 'Lo que quitas vuelve al stock al guardar.'
+          : r.status === 'pendiente' ? 'Antes de marcarlo pagado, revisa en tu app del banco que la plata llegó. No te fíes de capturas.' : null),
+
+      editing
+        ? [h('button', { class: 'btn btn-primary btn-block', disabled: S.busy, onclick: () => saveOrderEdit(r) }, 'Guardar cambios'),
+          h('button', { class: 'btn btn-ghost btn-block', onclick: () => { S.editing = null; render(); } }, 'No cambiar nada')]
+        : [
+          next && h('button', { class: 'btn btn-primary btn-block', disabled: S.busy, onclick: () => setOrderStatus(r, next[0]) }, next[1]),
+          open && h('button', {
+            class: 'btn btn-ghost btn-block', disabled: S.busy,
+            onclick: () => { S.editing = { id: r.id, items: r.items.map(i => ({ ...i, max: i.qty })) }; render(); },
+          }, 'Se lleva menos: editar pedido'),
+          open && h('button', {
+            class: 'btn btn-danger btn-block', disabled: S.busy, onclick: () => cancelOrder(r),
+          }, 'Cancelar pedido (devuelve el stock)'),
+          h('button', { class: 'btn btn-ghost btn-block', onclick: closeOrder }, 'Ver todos los pedidos'),
+        ],
     ),
   );
 }
 
-function orderLine(p, name, size, qty, price, note) {
+// Descuento del cupón al cambiar el subtotal: se recalcula con el cupón si
+// sigue vigente; si ya venció, se reduce en proporción.
+function recomputeDiscount(r, subtotal) {
+  if (!r.coupon) return 0;
+  const { coupon } = findCoupon(S.draft.coupons, r.coupon);
+  if (coupon) return couponDiscount(coupon, subtotal);
+  const before = r.items.reduce((n, i) => n + i.price * i.qty, 0);
+  return before ? Math.round((r.discount * subtotal) / before) : 0;
+}
+
+// Guardar edición: devuelve al stock lo que se quitó y actualiza el pedido.
+async function saveOrderEdit(r) {
+  const ed = S.editing;
+  if (!ed || S.busy) return;
+  const back = r.items.map(i => {
+    const now = ed.items.find(x => x.productId === i.productId && x.size === i.size);
+    return { ...i, back: i.qty - (now?.qty ?? 0) };
+  }).filter(i => i.back > 0);
+  if (!back.length) { S.editing = null; render(); return; }
+
+  const subtotal = ed.items.reduce((n, i) => n + i.price * i.qty, 0);
+  const discount = recomputeDiscount(r, subtotal);
+  const total = subtotal - discount;
+  const note = `quitó ${back.map(i => `${i.back} × ${i.name} (${i.size})`).join(', ')}`;
+  if (!confirm(`Pedido #${r.id}: se ${note}.\nVuelve al stock y el nuevo total es ${money.format(total)}.`)) return;
+
+  const before = clone(S.draft);
+  for (const i of back) {
+    const p = S.draft.products.find(x => x.id === i.productId);
+    const s = p?.sizes.find(x => x.label === i.size);
+    if (s) s.stock += i.back;
+    if (p && r.hidden.includes(p.id) && !p.published && totalStock(p) > 0) p.published = true;
+  }
+  const items = ed.items.map(({ max, ...rest }) => rest);
+  const ok = await publish(`Pedido #${r.id} editado (${note})`, {
+    backup: false,
+    orders: list => {
+      const x = list.find(o => o.id === r.id);
+      if (!x) return;
+      Object.assign(x, { items, discount, total });
+      x.history.push({ status: 'editado', at: new Date().toISOString(), note: `Se ${note}` });
+    },
+  });
+  if (!ok) { S.draft = before; render(); return; }
+  S.editing = null;
+  render();
+  toast(`Pedido actualizado: ${money.format(total)}`, 3000);
+}
+
+function orderLine(p, name, size, qty, price, note, ctl) {
   return h('div', { class: 'order-line' },
     p ? h('img', { class: 'thumb', src: imgSrc(p.colors[0].images.front), alt: '' }) : h('div', { class: 'thumb' }),
     h('div', { class: 'order-txt' },
       h('b', {}, name),
       h('small', {}, `Talla ${size} · ${qty} unidad${qty === 1 ? '' : 'es'}`),
-      note),
+      note,
+      ctl),
     h('span', { class: 'order-price' }, price == null ? '—' : money.format(price)));
+}
+
+// − / + / quitar una línea. «+» no pasa de lo que se pidió originalmente.
+function qtyControl(list, it, onChange) {
+  const max = it.max ?? it.qty;
+  return h('div', { class: 'qty' },
+    h('button', { type: 'button', 'aria-label': 'Una menos', disabled: it.qty <= 1, onclick: () => { it.qty -= 1; onChange(); } }, '−'),
+    h('output', {}, it.qty),
+    h('button', { type: 'button', 'aria-label': 'Una más', disabled: it.qty >= max, onclick: () => { it.qty += 1; onChange(); } }, '+'),
+    h('button', {
+      type: 'button', class: 'qty-remove', disabled: list.length <= 1,
+      onclick: () => { list.splice(list.indexOf(it), 1); onChange(); },
+    }, 'Quitar'));
 }
 
 function orderSumCard(subtotal, coupon, discount, couponMsg, total, help, extra) {
@@ -1056,12 +1248,14 @@ function closeOrder() {
   if (location.hash) history.replaceState(null, '', location.pathname + location.search);
   S.order = null;
   S.orderFromLink = false;
+  S.editing = null;
   go('orders');
 }
 
 function openOrder(id) {
   S.order = { id };
   S.orderFromLink = false;
+  S.editing = null;
   S.view = 'order';
   window.scrollTo(0, 0);
   render();
@@ -1157,13 +1351,69 @@ async function cancelOrder(r) {
   toast('Pedido cancelado. Stock devuelto.');
 }
 
+// ---------- Ventas entregadas ----------
+// Los pedidos viven en data/pedidos.json (en GitHub). Este resumen y la
+// descarga sirven para llevar cuentas o pasarlos después a otra base de datos.
+const deliveredAt = o => o.history.filter(x => x.status === 'entregado').pop()?.at ?? null;
+const localStamp = v => (v ? toLocalInput(typeof v === 'number' ? new Date(v).toISOString() : v).replace('T', ' ') : '');
+
+function salesCard(all) {
+  const delivered = all.filter(o => o.status === 'entregado');
+  const month = new Date();
+  month.setDate(1); month.setHours(0, 0, 0, 0);
+  const thisMonth = delivered.filter(o => Date.parse(deliveredAt(o)) >= month.getTime());
+  const sum = list => list.reduce((n, o) => n + o.total, 0);
+  const monthName = month.toLocaleDateString('es-CO', { month: 'long' });
+
+  return h('div', { class: 'card sales' },
+    h('div', { class: 'card-head' }, h('b', {}, 'Ventas entregadas'), h('span', { class: 'meta' }, monthName)),
+    h('div', { class: 'sales-big' }, money.format(sum(thisMonth))),
+    h('small', { class: 'muted' },
+      `${thisMonth.length} pedido${thisMonth.length === 1 ? '' : 's'} este mes · ${money.format(sum(delivered))} en total (${delivered.length})`),
+    h('div', { class: 'row' },
+      h('button', { class: 'btn btn-ghost btn-sm', disabled: !delivered.length, onclick: () => exportSalesCsv(delivered) }, 'Descargar Excel'),
+      h('button', { class: 'btn btn-ghost btn-sm', disabled: !all.length, onclick: exportOrdersJson }, 'Descargar todo (JSON)')),
+  );
+}
+
+function download(name, text, type) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const a = h('a', { href: url, download: name });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+// Una fila por prenda vendida. Separado por «;» y con BOM para que Excel en
+// español lo abra bien con tildes.
+function exportSalesCsv(delivered) {
+  const cell = v => { const s = String(v ?? ''); return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+  const rows = [['pedido', 'fecha_pedido', 'fecha_entrega', 'prenda_id', 'prenda', 'talla', 'cantidad',
+    'precio_unitario', 'subtotal_linea', 'cupon', 'descuento_pedido', 'total_pedido']];
+  for (const o of [...delivered].sort((a, b) => (a.t ?? 0) - (b.t ?? 0))) {
+    for (const i of o.items) {
+      rows.push([o.id, localStamp(o.t), localStamp(deliveredAt(o)), i.productId, i.name, i.size, i.qty,
+        i.price, i.price * i.qty, o.coupon, o.discount, o.total]);
+    }
+  }
+  const today = toLocalInput(new Date().toISOString()).slice(0, 10);
+  download(`ventas-imothis-${today}.csv`, `﻿${rows.map(r => r.map(cell).join(';')).join('\r\n')}`, 'text/csv;charset=utf-8');
+}
+
+function exportOrdersJson() {
+  const today = toLocalInput(new Date().toISOString()).slice(0, 10);
+  download(`pedidos-imothis-${today}.json`, `${JSON.stringify(S.orders, null, 2)}\n`, 'application/json');
+}
+
 // ---------- Pedidos (lista) ----------
 function viewOrders() {
   const all = [...S.orders.orders].reverse();
   const filters = [
     ['activos', 'Por atender', o => o.status === 'pendiente' || o.status === 'pagado'],
+    ['enviado', 'En camino', o => o.status === 'enviado'],
+    ['entregado', 'Entregados', o => o.status === 'entregado'],
     ['todos', 'Todos', () => true],
-    ['enviado', 'Enviados', o => o.status === 'enviado'],
     ['cancelado', 'Cancelados', o => o.status === 'cancelado'],
   ];
   const [, , test] = filters.find(f => f[0] === S.ordersFilter) ?? filters[0];
@@ -1175,6 +1425,7 @@ function viewOrders() {
       h('h2', { class: 'display' }, 'Pedidos'),
       h('span', { class: 'count' }, toCollect ? `${money.format(toCollect)} por cobrar` : `${all.length} en total`)),
     h('p', { class: 'intro' }, 'Llegan al tocar el enlace del mensaje de WhatsApp y aceptarlos. Aquí no se guardan nombres, teléfonos ni direcciones: esos datos quedan en tu chat.'),
+    salesCard(all),
     h('div', { class: 'chips' }, filters.map(([id, label, f]) =>
       h('button', { class: 'chip', 'aria-pressed': String(S.ordersFilter === id), onclick: () => { S.ordersFilter = id; render(); } },
         label, id !== 'todos' ? ` · ${all.filter(f).length}` : ''))),

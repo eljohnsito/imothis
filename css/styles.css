@@ -78,6 +78,15 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--ink); outline-o
 }
 .cat.is-sale[aria-selected="true"]::after { background: var(--sale); left: 11px; }
 @keyframes pulse { 50% { transform: scale(.55); opacity: .45; } }
+.size-chip {
+  flex: none; display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px; margin-left: auto;
+  border-radius: 999px; background: var(--ink); color: var(--bg);
+  font-size: 10px; font-weight: 650; letter-spacing: .12em; text-transform: uppercase;
+  animation: chip-in .35s var(--spring);
+}
+.size-chip b { font-weight: 800; }
+.size-chip span { font-size: 9px; opacity: .7; margin-left: 2px; }
+@keyframes chip-in { from { transform: scale(.6); opacity: 0; } }
 .counter {
   font-size: 11px; font-weight: 600; letter-spacing: .12em;
   font-variant-numeric: tabular-nums; color: var(--muted);
@@ -90,8 +99,11 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--ink); outline-o
   position: relative;
   overflow: hidden;
   container-type: size;
-  touch-action: pan-y;
-  user-select: none; -webkit-user-select: none;
+  /* el perchero maneja todos los gestos: así el navegador no se queda con un
+     deslizamiento diagonal (barra que aparece, "jalar para recargar", etc.) */
+  touch-action: none;
+  overscroll-behavior: contain;
+  user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
   cursor: grab;
   /* tamaño de la prenda: limitado por ancho y por alto del escenario */
   --sw: min(96cqw, calc((100cqh - 10px) * .75));

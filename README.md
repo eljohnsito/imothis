@@ -1,45 +1,48 @@
 # ImOthis — tienda web
 
-Tienda pensada para celular: las prendas cuelgan de un riel, se cambian deslizando y se giran tocándolas.
+Tienda pensada para celular: las prendas cuelgan de un riel, se cambian deslizando,
+**un toque** las gira (frente/espalda) y **doble toque** las agrega a la bolsa.
 
-## Cómo abrirla
+- Tienda: https://eljohnsito.github.io/imothis/
+- Panel:  https://eljohnsito.github.io/imothis/admin/
 
-Doble clic en **`iniciar.bat`** → se abre `http://localhost:5173`.
-(No necesita Node ni Python; el servidor es `serve.ps1`.)
+## Panel (agregar y editar prendas)
 
-### Verla en el celular (mismo WiFi)
+Desde el celular o la laptop, en `/admin/`:
 
-Una sola vez, en PowerShell **como administrador**:
+- **Prendas**: subir fotos (frente y espalda), nombre, categoría, precio en COP, precio
+  anterior (oferta), color, tallas con unidades, etiqueta «Nuevo», visible/oculta, ordenar, eliminar.
+- **Categorías**: crear (ej. Camisetas), renombrar, ordenar, tallas sugeridas.
+- **Cinta**: frases de la franja negra y nombre de la tienda.
+- **Respaldos**: las últimas 5 versiones del catálogo; «Restaurar» vuelve a cualquiera.
 
-```powershell
-netsh http add urlacl url=http://+:5173/ user="$env:USERDOMAIN\$env:USERNAME"
-New-NetFirewallRule -DisplayName "Tienda ImOthis 5173" -Direction Inbound -Protocol TCP -LocalPort 5173 -Action Allow -Profile Private
-```
+Los cambios quedan en borrador hasta tocar **Publicar**: ahí se suben a GitHub en un solo
+commit y la tienda se actualiza en ~1 minuto.
 
-Después, al abrir `iniciar.bat`, la ventana muestra la dirección para el celular (ej. `http://192.168.1.11:5173`).
-Para deshacerlo: `netsh http delete urlacl url=http://+:5173/` y `Remove-NetFirewallRule -DisplayName "Tienda ImOthis 5173"`.
+**Clave de acceso (una vez por dispositivo):** el panel pide un *fine-grained token* de GitHub
+con acceso solo al repositorio `imothis` y permiso **Contents: Read and write**. Los pasos
+están en la pantalla de entrada del panel. La clave se guarda solo en ese dispositivo.
 
-## Agregar una prenda (por ahora, a mano)
+## Respaldos
 
-1. Pon las fotos en `PRENDAS/<CATEGORIA>/` (frente y, si tienes, espalda). Formato vertical 3:4, prenda colgada sobre fondo liso.
-2. Copia un bloque en `data/products.json` y cambia nombre, precio, fotos y tallas (`stock: 0` = agotada).
+- **Catálogo**: el panel guarda la versión anterior en `data/backups/` cada vez que publicas
+  y deja solo las últimas 5.
+- **Código de la tienda**: antes de cada cambio se corre `backup.ps1`, que crea un `.zip` en
+  `_backups/` (no se sube a GitHub) y deja solo los últimos 5. Para volver a una versión:
+  descomprime el `.zip` y reemplaza los archivos.
+
+## Probar en la laptop
+
+Doble clic en **`iniciar.bat`** → `http://localhost:5173` (el servidor es `serve.ps1`, no
+necesita Node ni Python).
 
 ## Estructura
 
 | Archivo | Qué hace |
 |---|---|
-| `js/config.js` | Nombre de la tienda, moneda, textos de la cinta, WhatsApp para pedidos |
-| `data/products.json` | Catálogo |
-| `js/data/schema.js` | Forma de un producto, categorías, tallas sugeridas, validación |
-| `js/data/repository.js` | Acceso a productos: `list / get / create / update / remove` |
-| `js/rack.js` | El perchero: deslizar, balanceo, giro, fundido de bordes y tono de fondo |
-| `js/cart.js` | Bolsa de compras (se guarda en el navegador) |
-| `js/main.js` | Une todo: ficha, tallas, bolsa |
-
-## Preparado para el panel "Agregar prenda"
-
-- `ProductRepository.create/update/remove` ya validan con `validateProduct` (los mismos mensajes servirán en el formulario).
-- `ApiAdapter` es el esqueleto para guardar en un servidor: cambiar en `main.js`
-  `new JsonFileAdapter(...)` por `new ApiAdapter('/api/products')`.
-- `SIZE_PRESETS` y `CATEGORIES` alimentarán los selectores del formulario.
-- Falta: el servidor que guarde productos y suba fotos, y la pantalla del panel con contraseña.
+| `data/catalog.json` | Catálogo: ajustes, cinta, categorías y prendas (lo edita el panel) |
+| `js/config.js` | Moneda (COP), WhatsApp para pedidos, repositorio de GitHub |
+| `js/data/schema.js` | Forma del catálogo y validación (la usan tienda y panel) |
+| `js/rack.js` | El perchero: deslizar, balanceo, toque/doble toque, giro, tono de fondo |
+| `js/main.js` | Tienda: ficha, tallas, bolsa, animaciones |
+| `admin/` | Panel: `admin.js` (pantallas), `github.js` (publicar), `images.js` (comprimir fotos) |

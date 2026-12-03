@@ -1,5 +1,5 @@
 // Bolsa de compras. Se guarda en el navegador del cliente.
-const KEY = 'imothis.bag.v1';
+const KEY = 'imothis.bag.v2'; // v2: precios en COP
 const listeners = new Set();
 let items = load();
 

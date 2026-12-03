@@ -44,6 +44,14 @@ try {
       $rel = [Uri]::UnescapeDataString($ctx.Request.Url.AbsolutePath.TrimStart('/'))
       if ([string]::IsNullOrEmpty($rel)) { $rel = 'index.html' }
       $full = [IO.Path]::GetFullPath([IO.Path]::Combine($root, $rel))
+      if ([IO.Directory]::Exists($full)) {
+        if (-not $ctx.Request.Url.AbsolutePath.EndsWith('/')) {
+          $res.Redirect($ctx.Request.Url.AbsolutePath + '/')
+          $res.OutputStream.Close()
+          continue
+        }
+        $full = [IO.Path]::Combine($full, 'index.html')
+      }
       if (-not $full.StartsWith($root, [StringComparison]::OrdinalIgnoreCase) -or -not [IO.File]::Exists($full)) {
         $res.StatusCode = 404
         $bytes = [Text.Encoding]::UTF8.GetBytes('404')

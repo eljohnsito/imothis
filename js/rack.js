@@ -1,13 +1,14 @@
 // "Perchero": carrusel de prendas colgadas de un riel.
 // - Arrastre 1:1 con el dedo, rebote en los extremos y "flick" para pasar rápido.
 // - Las prendas se balancean como péndulo según la aceleración del riel.
-// - Tocar la prenda la gira (frente/espalda) si hay foto de espalda.
+// - Un toque gira la prenda (frente/espalda); doble toque → onDoubleTap.
 
 export function createRack(stage, track, opts = {}) {
   const {
     onIndexChange = () => {},
     onProgress = () => {},
     onTap = () => {},
+    onDoubleTap = () => {},
     onTone = () => {},
     reducedMotion = false,
   } = opts;
@@ -39,9 +40,14 @@ export function createRack(stage, track, opts = {}) {
       hang.className = 'slide-hang';
       const card = document.createElement('div');
       card.className = 'slide-card';
-      const s = { fig, hang, card, hasBack: !!item.back, back: false, flipping: false, hidden: false, tones: {} };
-      card.append(makeImg(item.front, item.alt, 'face face-front', i < 3, s, 'front'));
-      if (item.back) card.append(makeImg(item.back, `${item.alt}, espalda`, 'face face-back', i < 3, s, 'back'));
+      const s = { fig, hang, card, hasBack: !!item.back, back: false, hidden: false, tones: {}, faces: {}, flipTimer: 0 };
+      s.faces.front = makeFace(item.front, item.alt, i < 3, s, 'front');
+      s.faces.front.classList.add('is-shown');
+      card.append(s.faces.front);
+      if (item.back) {
+        s.faces.back = makeFace(item.back, `${item.alt}, espalda`, i < 3, s, 'back');
+        card.append(s.faces.back);
+      }
       hang.append(card);
       fig.append(hang);
       track.append(fig);
@@ -56,7 +62,7 @@ export function createRack(stage, track, opts = {}) {
 
     if (!reducedMotion) {
       slides.forEach((s, i) => s.fig.animate(
-        [{ translate: '0 -36px' }, { translate: '0 0' }],
+        [{ translate: '0 -40px' }, { translate: '0 0' }],
         { duration: 900, delay: Math.abs(i - index) * 90, easing: 'cubic-bezier(.2,.9,.25,1.12)', fill: 'backwards' },
       ));
     }
@@ -65,10 +71,10 @@ export function createRack(stage, track, opts = {}) {
   }
 
   // Cada cara es un <canvas> con la foto y los bordes ya difuminados "horneados".
-  // (Las máscaras CSS no se repintan bien al girar la prenda en Chrome.)
-  function makeImg(src, alt, className, eager, slide, face) {
+  // (Las máscaras CSS no se repintan bien en Chrome al cambiar la foto.)
+  function makeFace(src, alt, eager, slide, face) {
     const canvas = document.createElement('canvas');
-    canvas.className = className;
+    canvas.className = `face face-${face}`;
     canvas.setAttribute('role', 'img');
     canvas.setAttribute('aria-label', alt);
     const img = new Image();
@@ -97,15 +103,15 @@ export function createRack(stage, track, opts = {}) {
     ctx.globalCompositeOperation = 'destination-in';
     const h = ctx.createLinearGradient(0, 0, W, 0);
     h.addColorStop(0, 'rgba(0,0,0,0)');
-    h.addColorStop(0.12, '#000');
-    h.addColorStop(0.88, '#000');
+    h.addColorStop(0.1, '#000');
+    h.addColorStop(0.9, '#000');
     h.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = h;
     ctx.fillRect(0, 0, W, H);
     const v = ctx.createLinearGradient(0, 0, 0, H);
     v.addColorStop(0, 'rgba(0,0,0,0)');
     v.addColorStop(0.035, '#000');
-    v.addColorStop(0.86, '#000');
+    v.addColorStop(0.87, '#000');
     v.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = v;
     ctx.fillRect(0, 0, W, H);
@@ -151,9 +157,9 @@ export function createRack(stage, track, opts = {}) {
 
   function measure() {
     const w = stage.clientWidth;
-    const sw = slides[0]?.fig.offsetWidth || w * 0.84;
-    const peek = 44;
-    // móvil: que asome la prenda vecina; escritorio: que se vean enteras con aire.
+    const sw = slides[0]?.fig.offsetWidth || w * 0.9;
+    const peek = w < 600 ? 22 : 44;
+    // móvil: que asome un poco la prenda vecina; escritorio: que se vean enteras con aire.
     spacing = Math.min(w / 2 - peek + 0.42 * sw, 0.92 * sw + 28);
   }
 
@@ -236,29 +242,28 @@ export function createRack(stage, track, opts = {}) {
     kick();
   }
 
-  // Giro en dos mitades (0→90°, cambio de foto, -90→0°). No usa backface-visibility:
-  // combinado con máscaras hace desaparecer la imagen en Chrome.
+  // Giro: la otra foto aparece encima con un fundido y un leve desenfoque.
+  // Sin rotación 3D, para que no se note el rectángulo de la foto.
   function flip(i = index) {
     const s = slides[i];
     if (!s) return null;
     if (!s.hasBack) { nudge(); return null; }
-    if (s.flipping) return s.back;
-    s.flipping = true;
     s.back = !s.back;
-    const dir = s.back ? 1 : -1;
-    const half = s.card.animate(
-      [{ transform: 'rotateY(0deg)' }, { transform: `rotateY(${90 * dir}deg)` }],
-      { duration: reducedMotion ? 1 : 220, easing: 'cubic-bezier(.55,0,.9,.5)' },
-    );
-    half.onfinish = () => {
-      s.fig.classList.toggle('is-back', s.back);
-      const rest = s.card.animate(
-        [{ transform: `rotateY(${-90 * dir}deg)` }, { transform: 'rotateY(0deg)' }],
-        { duration: reducedMotion ? 1 : 560, easing: 'cubic-bezier(.2,1.45,.4,1)' },
-      );
-      rest.onfinish = () => { s.flipping = false; };
-    };
-    thetaV += reducedMotion ? 0 : 16;
+    const show = s.back ? s.faces.back : s.faces.front;
+    const hide = s.back ? s.faces.front : s.faces.back;
+    show.style.zIndex = '2';
+    hide.style.zIndex = '1';
+    show.classList.add('is-shown');
+    clearTimeout(s.flipTimer);
+    s.flipTimer = setTimeout(() => hide.classList.remove('is-shown'), 650);
+    if (!reducedMotion) {
+      s.card.animate([
+        { filter: 'blur(0px)', transform: 'scale(1)' },
+        { filter: 'blur(6px)', transform: 'scale(.97)', offset: 0.4 },
+        { filter: 'blur(0px)', transform: 'scale(1)' },
+      ], { duration: 640, easing: 'cubic-bezier(.4,0,.2,1)' });
+      thetaV += 12 * (s.back ? 1 : -1);
+    }
     kick();
     onTone();
     return s.back;
@@ -271,6 +276,19 @@ export function createRack(stage, track, opts = {}) {
   }
 
   // ---------- Gestos ----------
+  let tapTimer = 0, lastTap = 0;
+  function handleTap(i, x, y) {
+    const now = performance.now();
+    if (now - lastTap < 320) {           // doble toque
+      clearTimeout(tapTimer);
+      lastTap = 0;
+      onDoubleTap(i, x, y);
+      return;
+    }
+    lastTap = now;
+    tapTimer = setTimeout(() => { lastTap = 0; onTap(i, x, y); }, 260);
+  }
+
   stage.addEventListener('pointerdown', e => {
     if (e.button !== 0 || drag || e.target.closest('button')) return;
     drag = {
@@ -286,7 +304,7 @@ export function createRack(stage, track, opts = {}) {
   stage.addEventListener('pointermove', e => {
     if (!drag || e.pointerId !== drag.id) return;
     const dx = e.clientX - drag.x;
-    if (Math.abs(dx) > 6 || Math.abs(e.clientY - drag.y) > 6) drag.moved = true;
+    if (Math.abs(dx) > 8 || Math.abs(e.clientY - drag.y) > 8) drag.moved = true;
     let p = drag.pos - dx / spacing;
     const max = slides.length - 1;
     if (p < 0) p *= 0.32;                        // rebote al inicio
@@ -301,8 +319,9 @@ export function createRack(stage, track, opts = {}) {
     stage.classList.remove('is-dragging');
 
     if (!d.moved && e.type === 'pointerup' && performance.now() - d.t < 450) {
+      pos = d.pos;
       const tapped = d.target ? Number(d.target.dataset.i) : -1;
-      if (tapped === index) onTap(index);
+      if (tapped === index) handleTap(index, e.clientX, e.clientY);
       else if (tapped >= 0) goTo(tapped);
       kick();
       return;
@@ -340,6 +359,8 @@ export function createRack(stage, track, opts = {}) {
     flip,
     nudge,
     isBack: i => !!slides[i]?.back,
+    hasBack: i => !!slides[i]?.hasBack,
+    face: i => (slides[i] ? (slides[i].back ? slides[i].faces.back : slides[i].faces.front) : null),
     toneAt,
     get index() { return index; },
     get count() { return slides.length; },

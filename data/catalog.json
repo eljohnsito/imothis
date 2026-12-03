@@ -1,11 +1,19 @@
 {
-  "version": 1,
+  "version": 2,
+  "updatedAt": "2026-12-03T15:45:00.000Z",
+  "settings": {
+    "storeName": "ImOthis",
+    "marquee": ["Nueva colección", "Envíos a toda Colombia", "Cambios hasta 7 días", "Polos premium"]
+  },
+  "categories": [
+    { "id": "polos", "label": "Polos", "sizes": ["S", "M", "L", "XL", "XXL"] }
+  ],
   "products": [
     {
       "id": "polo-signature-crema",
       "name": "Polo Signature Crema",
       "category": "polos",
-      "price": 89,
+      "price": 89900,
       "compareAtPrice": null,
       "description": "Piqué de algodón con bordado en script al pecho y vivos en los hombros.",
       "colors": [
@@ -32,8 +40,8 @@
       "id": "polo-monograma-oliva",
       "name": "Polo Monograma Oliva",
       "category": "polos",
-      "price": 129,
-      "compareAtPrice": 149,
+      "price": 129900,
+      "compareAtPrice": 149900,
       "description": "Tejido jacquard con monograma tono sobre tono.",
       "colors": [
         {
@@ -60,7 +68,7 @@
       "id": "polo-tipping-azul-rey",
       "name": "Polo Tipping Azul Rey",
       "category": "polos",
-      "price": 99,
+      "price": 99900,
       "compareAtPrice": null,
       "description": "Piqué azul rey con cuello y puños a rayas.",
       "colors": [

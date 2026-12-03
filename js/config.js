@@ -1,16 +1,23 @@
-// Ajustes generales de la tienda. Cambia aquí sin tocar el resto del código.
+// Ajustes técnicos. Lo que el dueño cambia (nombre, cinta, categorías, prendas)
+// vive en data/catalog.json y se edita desde el panel (/admin/).
 export const CONFIG = {
-  storeName: 'ImOthis',
-  locale: 'es-PE',
-  currency: 'PEN',
+  locale: 'es-CO',
+  currency: 'COP',
 
-  // Textos de la cinta inferior.
-  marquee: ['Nueva colección', 'Envíos a todo el Perú', 'Cambios hasta 7 días', 'Polos premium'],
+  // Catálogo que lee la tienda.
+  catalogPath: 'data/catalog.json',
 
   // Número de WhatsApp para recibir pedidos (código de país + número, sin + ni espacios).
-  // Ejemplo: '51987654321'. Vacío = el botón "Finalizar pedido" queda como "próximamente".
+  // Ejemplo: '573001234567'. Vacío = el botón "Finalizar pedido" queda como "próximamente".
   whatsapp: '',
 
-  // De dónde salen los productos. Hoy: un JSON. Mañana: la API del panel de carga.
-  dataSource: 'data/products.json',
+  // Repositorio donde el panel publica los cambios.
+  github: { owner: 'eljohnsito', repo: 'imothis', branch: 'main' },
+
+  // Cuántas versiones del catálogo guarda el panel en data/backups/.
+  catalogBackups: 5,
 };
+
+export const money = new Intl.NumberFormat(CONFIG.locale, {
+  style: 'currency', currency: CONFIG.currency, maximumFractionDigits: 0,
+});

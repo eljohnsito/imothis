@@ -1,0 +1,87 @@
+{
+  "version": 1,
+  "products": [
+    {
+      "id": "polo-signature-crema",
+      "name": "Polo Signature Crema",
+      "category": "polos",
+      "price": 89,
+      "compareAtPrice": null,
+      "description": "Piqué de algodón con bordado en script al pecho y vivos en los hombros.",
+      "colors": [
+        {
+          "name": "Crema",
+          "hex": "#e9e2d1",
+          "images": {
+            "front": "PRENDAS/POLOS/1a99a318-161a-dc02-26fa-89635d361ffc.jpeg",
+            "back": "PRENDAS/POLOS/f3739430-88dc-18d1-3111-99bbe4251062.webp"
+          }
+        }
+      ],
+      "sizes": [
+        { "label": "S", "stock": 3 },
+        { "label": "M", "stock": 5 },
+        { "label": "L", "stock": 2 },
+        { "label": "XL", "stock": 1 }
+      ],
+      "tags": ["nuevo"],
+      "published": true,
+      "createdAt": "2026-12-03"
+    },
+    {
+      "id": "polo-monograma-oliva",
+      "name": "Polo Monograma Oliva",
+      "category": "polos",
+      "price": 129,
+      "compareAtPrice": 149,
+      "description": "Tejido jacquard con monograma tono sobre tono.",
+      "colors": [
+        {
+          "name": "Oliva",
+          "hex": "#6e7365",
+          "images": {
+            "front": "PRENDAS/POLOS/93c32e75-53ef-f4f3-94cd-fb16ed2b95a6.jpeg",
+            "back": null
+          }
+        }
+      ],
+      "sizes": [
+        { "label": "S", "stock": 2 },
+        { "label": "M", "stock": 4 },
+        { "label": "L", "stock": 4 },
+        { "label": "XL", "stock": 2 },
+        { "label": "XXL", "stock": 1 }
+      ],
+      "tags": [],
+      "published": true,
+      "createdAt": "2026-12-03"
+    },
+    {
+      "id": "polo-tipping-azul-rey",
+      "name": "Polo Tipping Azul Rey",
+      "category": "polos",
+      "price": 99,
+      "compareAtPrice": null,
+      "description": "Piqué azul rey con cuello y puños a rayas.",
+      "colors": [
+        {
+          "name": "Azul rey",
+          "hex": "#1f4fc4",
+          "images": {
+            "front": "PRENDAS/POLOS/9fc6e28b-4ca7-5731-b35c-33466e9c7c1d.webp",
+            "back": "PRENDAS/POLOS/bcbcf28e-4073-9094-25ba-b4f4465dd85e.webp"
+          }
+        }
+      ],
+      "sizes": [
+        { "label": "S", "stock": 0 },
+        { "label": "M", "stock": 3 },
+        { "label": "L", "stock": 5 },
+        { "label": "XL", "stock": 2 }
+      ],
+      "tags": [],
+      "published": true,
+      "createdAt": "2026-12-03"
+    }
+  ]
+}

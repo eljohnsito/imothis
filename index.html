@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#e8e8e6">
+  <title>ImOthis</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23121212'/%3E%3Ctext x='16' y='22' font-family='Arial' font-weight='900' font-size='16' text-anchor='middle' fill='%23e8e8e6'%3EI%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,300..900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css">
+  <script type="module" src="js/main.js"></script>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <a class="brand" href="./" data-brand>ImOthis</a>
+      <button class="bag" id="bagBtn" type="button" aria-label="Abrir bolsa">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M5 8h14l-1 12H6L5 8Z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/>
+        </svg>
+        <span class="bag-count" id="bagCount">0</span>
+      </button>
+    </header>
+
+    <nav class="subbar" aria-label="Categorías">
+      <div class="cats" id="cats" role="tablist"></div>
+      <div class="counter" aria-hidden="true"><span id="cur">01</span><span class="sep">/</span><span id="total">01</span></div>
+    </nav>
+
+    <main class="stage" id="stage" aria-roledescription="carrusel" aria-label="Prendas">
+      <div class="rail" aria-hidden="true"></div>
+      <div class="track" id="track"></div>
+
+      <button class="arrow arrow-prev" id="prevBtn" type="button" aria-label="Prenda anterior">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+      </button>
+      <button class="arrow arrow-next" id="nextBtn" type="button" aria-label="Siguiente prenda">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>
+      </button>
+
+      <div class="hint" id="hint" aria-hidden="true"><span class="hint-track"><span class="hint-dot"></span></span>Desliza</div>
+
+      <div class="views" id="views" hidden>
+        <button type="button" id="viewFront" aria-pressed="true">Frente</button>
+        <button type="button" id="viewBack" aria-pressed="false">Espalda</button>
+      </div>
+
+      <p class="stage-msg" id="stageMsg" hidden></p>
+    </main>
+
+    <div class="progress" aria-hidden="true"><span id="progressBar"></span></div>
+
+    <section class="info" aria-live="polite">
+      <div class="info-head">
+        <h1 class="p-name" id="pName">&nbsp;</h1>
+        <div class="p-prices">
+          <s class="p-was" id="pWas" hidden></s>
+          <span class="p-price" id="pPrice"></span>
+        </div>
+      </div>
+      <div class="p-meta" id="pMeta">
+        <span class="p-swatch" id="pSwatch"></span>
+        <span id="pColor"></span>
+        <span class="p-note" id="pNote"></span>
+      </div>
+      <div class="sizes" id="sizes" role="radiogroup" aria-label="Talla"></div>
+      <button class="add" id="addBtn" type="button">
+        <span id="addLabel">Agregar</span>
+        <span id="addPrice"></span>
+      </button>
+    </section>
+
+    <div class="marquee" aria-hidden="true"><div class="marquee-inner" id="marquee"></div></div>
+  </div>
+
+  <div class="sheet" id="sheet" hidden>
+    <div class="sheet-backdrop" data-close></div>
+    <div class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+      <div class="sheet-grip" aria-hidden="true"></div>
+      <div class="sheet-head">
+        <h2 id="sheetTitle">Tu bolsa</h2>
+        <button type="button" class="sheet-close" data-close aria-label="Cerrar">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+      <ul class="sheet-list" id="sheetList"></ul>
+      <div class="sheet-foot">
+        <div class="sheet-total"><span>Total</span><span id="sheetTotal"></span></div>
+        <button type="button" class="add" id="checkoutBtn"><span>Finalizar pedido</span><span id="checkoutHint"></span></button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status"></div>
+</body>
+</html>

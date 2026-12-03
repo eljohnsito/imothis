@@ -1,0 +1,347 @@
+// "Perchero": carrusel de prendas colgadas de un riel.
+// - Arrastre 1:1 con el dedo, rebote en los extremos y "flick" para pasar rápido.
+// - Las prendas se balancean como péndulo según la aceleración del riel.
+// - Tocar la prenda la gira (frente/espalda) si hay foto de espalda.
+
+export function createRack(stage, track, opts = {}) {
+  const {
+    onIndexChange = () => {},
+    onProgress = () => {},
+    onTap = () => {},
+    onTone = () => {},
+    reducedMotion = false,
+  } = opts;
+
+  let slides = [];
+  let index = 0;
+  let pos = 0;          // posición continua (0 = primera prenda)
+  let vel = 0;          // prendas por segundo
+  let prevPos = 0;
+  let spacing = 300;    // px entre prendas
+
+  // péndulo (grados)
+  let theta = 0, thetaV = 0, trackVelPrev = 0, accS = 0;
+  const K = 52, C = 3.4, G = reducedMotion ? 0 : 0.016, MAX_THETA = 12;
+
+  let running = false, lastT = 0;
+  let drag = null;
+
+  // ---------- DOM ----------
+  function setItems(items, startIndex = 0) {
+    track.replaceChildren();
+    slides = items.map((item, i) => {
+      const fig = document.createElement('figure');
+      fig.className = 'slide';
+      fig.dataset.i = i;
+      fig.setAttribute('role', 'group');
+      fig.setAttribute('aria-label', `${item.alt} (${i + 1} de ${items.length})`);
+      const hang = document.createElement('div');
+      hang.className = 'slide-hang';
+      const card = document.createElement('div');
+      card.className = 'slide-card';
+      const s = { fig, hang, card, hasBack: !!item.back, back: false, flipping: false, hidden: false, tones: {} };
+      card.append(makeImg(item.front, item.alt, 'face face-front', i < 3, s, 'front'));
+      if (item.back) card.append(makeImg(item.back, `${item.alt}, espalda`, 'face face-back', i < 3, s, 'back'));
+      hang.append(card);
+      fig.append(hang);
+      track.append(fig);
+      return s;
+    });
+
+    index = clamp(startIndex);
+    pos = prevPos = index;
+    vel = 0; theta = 0; thetaV = reducedMotion ? 0 : 28; accS = 0; trackVelPrev = 0;
+    measure();
+    render();
+
+    if (!reducedMotion) {
+      slides.forEach((s, i) => s.fig.animate(
+        [{ translate: '0 -36px' }, { translate: '0 0' }],
+        { duration: 900, delay: Math.abs(i - index) * 90, easing: 'cubic-bezier(.2,.9,.25,1.12)', fill: 'backwards' },
+      ));
+    }
+    kick();
+    onIndexChange(index, 0);
+  }
+
+  // Cada cara es un <canvas> con la foto y los bordes ya difuminados "horneados".
+  // (Las máscaras CSS no se repintan bien al girar la prenda en Chrome.)
+  function makeImg(src, alt, className, eager, slide, face) {
+    const canvas = document.createElement('canvas');
+    canvas.className = className;
+    canvas.setAttribute('role', 'img');
+    canvas.setAttribute('aria-label', alt);
+    const img = new Image();
+    img.decoding = 'async';
+    img.loading = eager ? 'eager' : 'lazy';
+    img.addEventListener('load', () => {
+      drawFaded(canvas, img);
+      canvas.classList.add('is-loaded');
+      slide.tones[face] = sampleTone(img);
+      onTone();
+    }, { once: true });
+    img.src = src;
+    return canvas;
+  }
+
+  function drawFaded(canvas, img) {
+    const W = Math.min(img.naturalWidth, 900);
+    const H = Math.round(W * 4 / 3);
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext('2d');
+    // recorte tipo object-fit: cover a 3:4
+    const r = Math.max(W / img.naturalWidth, H / img.naturalHeight);
+    const dw = img.naturalWidth * r, dh = img.naturalHeight * r;
+    ctx.drawImage(img, (W - dw) / 2, (H - dh) / 2, dw, dh);
+    ctx.globalCompositeOperation = 'destination-in';
+    const h = ctx.createLinearGradient(0, 0, W, 0);
+    h.addColorStop(0, 'rgba(0,0,0,0)');
+    h.addColorStop(0.12, '#000');
+    h.addColorStop(0.88, '#000');
+    h.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = h;
+    ctx.fillRect(0, 0, W, H);
+    const v = ctx.createLinearGradient(0, 0, 0, H);
+    v.addColorStop(0, 'rgba(0,0,0,0)');
+    v.addColorStop(0.035, '#000');
+    v.addColorStop(0.86, '#000');
+    v.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = v;
+    ctx.fillRect(0, 0, W, H);
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  // Color del fondo de la foto (promedio de los bordes) para fundir la página con ella.
+  function sampleTone(img) {
+    try {
+      const w = 24, h = 32;
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      const ctx = c.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(img, 0, 0, w, h);
+      const d = ctx.getImageData(0, 0, w, h).data;
+      let r = 0, g = 0, b = 0, n = 0;
+      for (let y = Math.floor(h * 0.12); y < Math.floor(h * 0.88); y++) {
+        for (const x of [0, 1, w - 2, w - 1]) {
+          const k = (y * w + x) * 4;
+          r += d[k]; g += d[k + 1]; b += d[k + 2]; n++;
+        }
+      }
+      return [r / n, g / n, b / n];
+    } catch {
+      return null; // imagen de otro dominio sin CORS: se usa el tono por defecto
+    }
+  }
+
+  function toneOf(i) {
+    const s = slides[i];
+    if (!s) return null;
+    return (s.back && s.tones.back) || s.tones.front || null;
+  }
+
+  function toneAt(p) {
+    const i0 = Math.max(0, Math.min(slides.length - 1, Math.floor(p)));
+    const i1 = Math.min(slides.length - 1, i0 + 1);
+    const a = toneOf(i0), b = toneOf(i1) || a;
+    if (!a) return null;
+    const t = Math.max(0, Math.min(1, p - i0));
+    return a.map((v, k) => v + (b[k] - v) * t);
+  }
+
+  function measure() {
+    const w = stage.clientWidth;
+    const sw = slides[0]?.fig.offsetWidth || w * 0.84;
+    const peek = 44;
+    // móvil: que asome la prenda vecina; escritorio: que se vean enteras con aire.
+    spacing = Math.min(w / 2 - peek + 0.42 * sw, 0.92 * sw + 28);
+  }
+
+  // ---------- Render ----------
+  function render() {
+    for (let i = 0; i < slides.length; i++) {
+      const s = slides[i];
+      const d = i - pos;
+      const ad = Math.abs(d);
+      if (ad > 2.4) {
+        if (!s.hidden) { s.fig.style.visibility = 'hidden'; s.hidden = true; }
+        continue;
+      }
+      if (s.hidden) { s.fig.style.visibility = ''; s.hidden = false; }
+      const k = Math.min(ad, 1);
+      const scale = 1 - 0.16 * k;
+      s.fig.style.transform = `translate3d(${(d * spacing).toFixed(2)}px,0,0) scale(${scale.toFixed(4)})`;
+      s.fig.style.opacity = (1 - Math.min(ad, 1.6) * 0.42).toFixed(3);
+      s.fig.style.zIndex = String(100 - Math.round(ad * 10));
+      s.hang.style.transform = `rotate(${(theta * (1 - 0.3 * k)).toFixed(3)}deg)`;
+    }
+    onProgress(pos);
+  }
+
+  // ---------- Física ----------
+  function frame(t) {
+    const dt = lastT ? Math.min((t - lastT) / 1000, 1 / 30) : 1 / 60;
+    lastT = t;
+
+    if (drag) {
+      const inst = (pos - prevPos) / dt;
+      vel = vel * 0.55 + inst * 0.45;
+    } else {
+      const k = 190, c = 26; // resorte casi crítico hacia la prenda actual
+      vel += (-k * (pos - index) - c * vel) * dt;
+      pos += vel * dt;
+    }
+    prevPos = pos;
+
+    // el riel se mueve en sentido contrario al índice
+    const trackVel = -vel * spacing;
+    const acc = (trackVel - trackVelPrev) / dt;
+    trackVelPrev = trackVel;
+    accS += (Math.max(-40000, Math.min(40000, acc)) - accS) * 0.3;
+
+    thetaV += (-K * theta - C * thetaV + G * accS) * dt;
+    theta = Math.max(-MAX_THETA, Math.min(MAX_THETA, theta + thetaV * dt));
+
+    render();
+
+    const settled = !drag
+      && Math.abs(pos - index) < 0.0008 && Math.abs(vel) < 0.002
+      && Math.abs(theta) < 0.03 && Math.abs(thetaV) < 0.08;
+    if (settled) {
+      pos = prevPos = index; vel = 0; theta = 0; thetaV = 0; accS = 0; trackVelPrev = 0;
+      render();
+      running = false; lastT = 0;
+      return;
+    }
+    requestAnimationFrame(frame);
+  }
+
+  function kick() {
+    if (running) return;
+    running = true; lastT = 0;
+    requestAnimationFrame(frame);
+  }
+
+  // ---------- Navegación ----------
+  function clamp(i) { return Math.max(0, Math.min(slides.length - 1, i)); }
+
+  function goTo(i) {
+    const next = clamp(i);
+    if (next !== index) {
+      const dir = Math.sign(next - index);
+      index = next;
+      onIndexChange(index, dir);
+      if (navigator.vibrate) try { navigator.vibrate(6); } catch {}
+    }
+    kick();
+  }
+
+  // Giro en dos mitades (0→90°, cambio de foto, -90→0°). No usa backface-visibility:
+  // combinado con máscaras hace desaparecer la imagen en Chrome.
+  function flip(i = index) {
+    const s = slides[i];
+    if (!s) return null;
+    if (!s.hasBack) { nudge(); return null; }
+    if (s.flipping) return s.back;
+    s.flipping = true;
+    s.back = !s.back;
+    const dir = s.back ? 1 : -1;
+    const half = s.card.animate(
+      [{ transform: 'rotateY(0deg)' }, { transform: `rotateY(${90 * dir}deg)` }],
+      { duration: reducedMotion ? 1 : 220, easing: 'cubic-bezier(.55,0,.9,.5)' },
+    );
+    half.onfinish = () => {
+      s.fig.classList.toggle('is-back', s.back);
+      const rest = s.card.animate(
+        [{ transform: `rotateY(${-90 * dir}deg)` }, { transform: 'rotateY(0deg)' }],
+        { duration: reducedMotion ? 1 : 560, easing: 'cubic-bezier(.2,1.45,.4,1)' },
+      );
+      rest.onfinish = () => { s.flipping = false; };
+    };
+    thetaV += reducedMotion ? 0 : 16;
+    kick();
+    onTone();
+    return s.back;
+  }
+
+  function nudge(strength = 38) {
+    if (reducedMotion) return;
+    thetaV += strength * (Math.random() < 0.5 ? -1 : 1);
+    kick();
+  }
+
+  // ---------- Gestos ----------
+  stage.addEventListener('pointerdown', e => {
+    if (e.button !== 0 || drag || e.target.closest('button')) return;
+    drag = {
+      id: e.pointerId, x: e.clientX, y: e.clientY,
+      pos, start: index, t: performance.now(), moved: false,
+      target: e.target.closest('.slide'),
+    };
+    stage.setPointerCapture(e.pointerId);
+    stage.classList.add('is-dragging');
+    kick();
+  });
+
+  stage.addEventListener('pointermove', e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const dx = e.clientX - drag.x;
+    if (Math.abs(dx) > 6 || Math.abs(e.clientY - drag.y) > 6) drag.moved = true;
+    let p = drag.pos - dx / spacing;
+    const max = slides.length - 1;
+    if (p < 0) p *= 0.32;                        // rebote al inicio
+    else if (p > max) p = max + (p - max) * 0.32; // rebote al final
+    pos = p;
+  });
+
+  function endDrag(e) {
+    if (!drag || e.pointerId !== drag.id) return;
+    const d = drag;
+    drag = null;
+    stage.classList.remove('is-dragging');
+
+    if (!d.moved && e.type === 'pointerup' && performance.now() - d.t < 450) {
+      const tapped = d.target ? Number(d.target.dataset.i) : -1;
+      if (tapped === index) onTap(index);
+      else if (tapped >= 0) goTo(tapped);
+      kick();
+      return;
+    }
+
+    let target = Math.round(pos);
+    if (Math.abs(vel) > 0.8) target = d.start + Math.sign(vel); // flick
+    target = Math.max(d.start - 1, Math.min(d.start + 1, target));
+    goTo(target);
+  }
+  stage.addEventListener('pointerup', endDrag);
+  stage.addEventListener('pointercancel', endDrag);
+
+  // rueda / trackpad en escritorio
+  let wheelAcc = 0, wheelLock = 0;
+  stage.addEventListener('wheel', e => {
+    const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+    e.preventDefault();
+    if (performance.now() < wheelLock) return;
+    wheelAcc += delta;
+    if (Math.abs(wheelAcc) > 50) {
+      goTo(index + Math.sign(wheelAcc));
+      wheelAcc = 0;
+      wheelLock = performance.now() + 420;
+    }
+  }, { passive: false });
+
+  new ResizeObserver(() => { measure(); render(); }).observe(stage);
+
+  return {
+    setItems,
+    goTo,
+    next: () => goTo(index + 1),
+    prev: () => goTo(index - 1),
+    flip,
+    nudge,
+    isBack: i => !!slides[i]?.back,
+    toneAt,
+    get index() { return index; },
+    get count() { return slides.length; },
+  };
+}

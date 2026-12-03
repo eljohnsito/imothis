@@ -162,7 +162,10 @@ export const normalizeCode = code => String(code ?? '').toUpperCase().replace(/[
 
 // Huella del código (cyrb53). Sincrónica y funciona sin HTTPS.
 export function couponHash(code) {
-  const str = `imothis:${normalizeCode(code)}`;
+  return cyrb53(`imothis:${normalizeCode(code)}`).toString(16).padStart(14, '0');
+}
+
+function cyrb53(str) {
   let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
   for (let i = 0; i < str.length; i++) {
     const ch = str.charCodeAt(i);
@@ -171,7 +174,7 @@ export function couponHash(code) {
   }
   h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
   h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
-  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(16).padStart(14, '0');
+  return 4294967296 * (2097151 & h2) + (h1 >>> 0);
 }
 
 export const codeHint = code => {
@@ -208,6 +211,47 @@ export function encodeOrder(order) {
   let bin = '';
   for (const b of new TextEncoder().encode(json)) bin += String.fromCharCode(b);
   return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+// Código corto que viaja en el mensaje de WhatsApp y se pega en el panel:
+//   IMO-<pedido>-<hora>-<prenda.prenda…>[-<CUPON>]
+// Cada prenda es la huella (5 letras) de «producto + talla» seguida de la
+// cantidad, p. ej. IMO-7KX2QH-mfx8k2ab-k3f9a2.p2x7q1-PROMO10. Solo usa letras,
+// números, «-» y «.», así WhatsApp no le pone negrillas ni lo vuelve enlace.
+export const itemKey = (productId, size) =>
+  (cyrb53(`imothis:item:${productId}|${size}`) % 60466176).toString(36).padStart(5, '0');
+
+export function orderCode(order) {
+  const items = order.items.map(i => `${itemKey(i.productId, i.size)}${i.qty}`).join('.');
+  const coupon = normalizeCode(order.coupon);
+  return ['IMO', order.id, Math.floor(order.t).toString(36), items, ...(coupon ? [coupon] : [])].join('-');
+}
+
+const CODE_RE = /IMO-([A-Z2-9]{4,12})-([0-9a-z]{1,10})-((?:[0-9a-z]{5}\d{1,2}\.?)+)(?:-([A-Z0-9]{1,30}))?/;
+
+// Busca un pedido en un texto pegado: el código corto, el enlace viejo
+// (…#pedido=…) o, si no hay nada de eso, solo el número (#7KX2QH).
+// products: el catálogo, para saber qué prenda y talla es cada huella.
+export function findOrderInText(text, products) {
+  const s = String(text ?? '');
+  const m = s.match(CODE_RE);
+  if (m) {
+    const keys = new Map();
+    for (const p of products) for (const z of p.sizes) keys.set(itemKey(p.id, z.label), [p.id, z.label]);
+    const items = m[3].split('.').filter(Boolean).slice(0, 50).map(tok => {
+      const [productId, size] = keys.get(tok.slice(0, 5)) ?? [`?${tok.slice(0, 5)}`, '?'];
+      return { productId, size, qty: Math.max(1, Math.min(99, Number(tok.slice(5)) || 1)) };
+    });
+    return { order: { id: m[1], t: parseInt(m[2], 36) || null, coupon: m[4] ?? '', items } };
+  }
+  const link = s.match(/pedido=([\w-]+)/);
+  if (link) {
+    const order = decodeOrder(link[1]);
+    return order ? { order } : { error: 'Ese enlace de pedido está incompleto o dañado.' };
+  }
+  const id = s.toUpperCase().match(/#([A-Z2-9]{6})\b/) ?? s.trim().toUpperCase().match(/^([A-Z2-9]{6})$/);
+  if (id) return { id: id[1] };
+  return { error: 'No encontré un código de pedido. Copia el mensaje completo del cliente.' };
 }
 
 export function decodeOrder(str) {

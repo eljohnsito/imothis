@@ -2,7 +2,7 @@ import { CONFIG, money } from '../js/config.js';
 import {
   normalizeCatalog, normalizeProduct, normalizeCoupon, validateProduct, uniqueId, slugify, DEFAULT_SIZES,
   discountPct, isOnSale, saleLive, applyPct, normalizeCode, couponHash, codeHint, couponExpired,
-  decodeOrder, findCoupon, couponDiscount, stockOf, totalStock,
+  decodeOrder, findOrderInText, findCoupon, couponDiscount, stockOf, totalStock,
   normalizeOrders, ORDERS_PATH, ORDER_STATUS,
 } from '../js/data/schema.js';
 import { drawFaded } from '../js/rack.js';
@@ -178,6 +178,7 @@ async function connect(token) {
     store.set(TOKEN_KEY, token.trim());
     await loadRemote();
     if (S.order) S.view = 'order';
+    else if (location.hash === '#pedidos') S.view = 'orders'; // acceso directo a Pedidos
     render();
   } catch (e) {
     store.del(TOKEN_KEY);
@@ -1091,7 +1092,7 @@ function viewOrderCheck(o) {
       h('div', { class: 'card' },
         lines.map((l, i) => {
           const issue = problem(l);
-          return orderLine(l.p, l.p?.name ?? l.productId, l.size, l.qty, l.p ? l.p.price * l.qty : null,
+          return orderLine(l.p, l.p?.name ?? (l.productId.startsWith('?') ? 'Prenda que ya no existe' : l.productId), l.size, l.qty, l.p ? l.p.price * l.qty : null,
             issue ? h('small', { class: 'warn' }, issue) : h('small', { class: 'ok' }, `Hay ${l.stock} en talla ${l.size}`),
             qtyControl(o.items, o.items[i], render));
         }),
@@ -1250,6 +1251,47 @@ function closeOrder() {
   S.orderFromLink = false;
   S.editing = null;
   go('orders');
+}
+
+// Abre lo que se pegó en «Abrir pedido»: el mensaje del cliente, solo el
+// código IMO-…, un enlace viejo o el número de un pedido ya aceptado.
+function openPasted(text) {
+  const r = findOrderInText(text, S.draft.products);
+  if (r.error) { toast(r.error, 4500); return; }
+  if (r.id) {
+    if (S.orders.orders.some(o => o.id === r.id)) openOrder(r.id);
+    else toast(`El pedido #${r.id} aún no está aceptado: pega el mensaje con el código IMO-…`, 4500);
+    return;
+  }
+  // Si ya estaba aceptado, viewOrder muestra el registro (no descuenta dos veces).
+  for (const it of r.order.items) it.max = it.qty;
+  S.order = r.order;
+  S.orderFromLink = true;
+  S.editing = null;
+  S.view = 'order';
+  window.scrollTo(0, 0);
+  render();
+}
+
+async function pasteOrder() {
+  let text = '';
+  try { text = await navigator.clipboard.readText(); } catch { /* sin permiso: queda la casilla */ }
+  if (text.trim()) openPasted(text);
+  else document.getElementById('orderPaste')?.focus();
+}
+
+function openOrderCard() {
+  const input = h('textarea', {
+    id: 'orderPaste', class: 'input', rows: 2, autocomplete: 'off', spellcheck: 'false',
+    placeholder: 'Pega aquí el mensaje del cliente o el código IMO-…',
+  });
+  return h('div', { class: 'card' },
+    h('div', { class: 'card-head' }, h('b', {}, 'Abrir pedido')),
+    h('button', { class: 'btn btn-primary btn-block', type: 'button', onclick: pasteOrder }, 'Pegar pedido de WhatsApp'),
+    input,
+    h('button', { class: 'btn btn-ghost btn-block', type: 'button', onclick: () => openPasted(input.value) }, 'Abrir'),
+    h('p', { class: 'photo-help', style: 'margin:0' },
+      'En WhatsApp mantén presionado el mensaje del cliente → Copiar, y toca «Pegar pedido». Sirve el mensaje entero o solo el código. Con el número (#7KX2QH) abres pedidos ya aceptados.'));
 }
 
 function openOrder(id) {
@@ -1424,7 +1466,8 @@ function viewOrders() {
     h('div', { class: 'view-head' },
       h('h2', { class: 'display' }, 'Pedidos'),
       h('span', { class: 'count' }, toCollect ? `${money.format(toCollect)} por cobrar` : `${all.length} en total`)),
-    h('p', { class: 'intro' }, 'Llegan al tocar el enlace del mensaje de WhatsApp y aceptarlos. Aquí no se guardan nombres, teléfonos ni direcciones: esos datos quedan en tu chat.'),
+    h('p', { class: 'intro' }, 'Copia el mensaje del cliente en WhatsApp, pégalo aquí y acepta el pedido. Aquí no se guardan nombres, teléfonos ni direcciones: esos datos quedan en tu chat.'),
+    openOrderCard(),
     salesCard(all),
     h('div', { class: 'chips' }, filters.map(([id, label, f]) =>
       h('button', { class: 'chip', 'aria-pressed': String(S.ordersFilter === id), onclick: () => { S.ordersFilter = id; render(); } },
@@ -1443,7 +1486,7 @@ function viewOrders() {
           h('div', { class: 'item-side' }, statusPill(o.status)));
       }))
       : h('div', { class: 'empty' }, S.orders.orders.length ? 'Nada por aquí.' : 'Aún no hay pedidos.', h('br'),
-        'Cuando un cliente pida por WhatsApp, toca el enlace del mensaje.'),
+        'Cuando un cliente pida por WhatsApp, copia su mensaje y pégalo arriba.'),
   );
 }
 

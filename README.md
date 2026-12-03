@@ -14,9 +14,10 @@ Desde el celular o la laptop, en `/admin/`:
 
 - **Prendas**: subir fotos (frente y espalda), nombre, categoría, precio en COP, precio
   anterior (oferta), color, tallas con unidades, etiqueta «Nuevo», visible/oculta, ordenar, eliminar.
-- **Pedidos**: cada mensaje de WhatsApp trae un enlace privado (`/admin/#pedido=…`) que solo
-  se abre con tu clave. Muestra el pedido con los **precios reales del catálogo** (el texto del
-  mensaje se puede editar; el enlace no lleva precios). «Aceptar pedido» aparta el stock (si una
+- **Pedidos**: cada mensaje de WhatsApp termina con un **código del pedido** (`IMO-…`). Copias
+  el mensaje, entras a Pedidos (acceso directo: `/admin/#pedidos`) y tocas «Pegar pedido de
+  WhatsApp». Muestra el pedido con los **precios reales del catálogo** (el texto del mensaje se
+  puede editar; el código no lleva precios). Los enlaces viejos `#pedido=…` siguen sirviendo. «Aceptar pedido» aparta el stock (si una
   prenda se agota se oculta sola) y queda **Por pagar → Pagado → Enviado → Entregado**. Si el
   cliente se lleva menos, «editar pedido» quita prendas y las devuelve al stock; «Cancelar»
   devuelve todo. El registro (`data/pedidos.json`) es la base de datos de ventas por ahora: no se

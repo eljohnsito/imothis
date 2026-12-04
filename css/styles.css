@@ -31,6 +31,9 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--ink); outline-o
   max-width: 1320px;
   margin: 0 auto;
   display: grid;
+  /* minmax(0, 1fr): la columna nunca pasa del ancho de la pantalla, aunque la
+     barra de categorías tenga muchas pestañas (esas se deslizan) */
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto auto minmax(260px, 1fr) auto auto auto;
   padding-top: env(safe-area-inset-top);
 }
@@ -59,7 +62,9 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--ink); outline-o
   display: flex; align-items: center; justify-content: space-between;
   padding: 0 16px; min-height: 30px; gap: 16px;
 }
-.cats { display: flex; gap: 18px; overflow-x: auto; scrollbar-width: none; }
+/* min-width: 0 deja que las pestañas se deslicen dentro de la barra; sin esto, con
+   muchas categorías la barra empujaba toda la página más ancha que el celular */
+.cats { display: flex; gap: 18px; overflow-x: auto; scrollbar-width: none; min-width: 0; }
 .cats::-webkit-scrollbar { display: none; }
 .cat {
   position: relative; padding: 6px 0;
@@ -88,6 +93,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--ink); outline-o
 .size-chip span { font-size: 9px; opacity: .7; margin-left: 2px; }
 @keyframes chip-in { from { transform: scale(.6); opacity: 0; } }
 .counter {
+  flex: none; white-space: nowrap;
   font-size: 11px; font-weight: 600; letter-spacing: .12em;
   font-variant-numeric: tabular-nums; color: var(--muted);
 }

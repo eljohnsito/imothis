@@ -81,12 +81,12 @@ export function createRack(stage, track, opts = {}) {
       hang.className = 'slide-hang';
       const card = document.createElement('div');
       card.className = 'slide-card';
-      const s = { fig, hang, card, hasBack: !!item.back, back: false, hidden: false, tones: {}, faces: {}, flipTimer: 0 };
-      s.faces.front = makeFace(item.front, item.alt, i < 3, s, 'front');
+      const s = { fig, hang, card, hasBack: !!item.back, back: false, hidden: false, tones: {}, faces: {}, loads: [], flipTimer: 0 };
+      s.faces.front = makeFace(item.front, item.alt, s, 'front');
       s.faces.front.classList.add('is-shown');
       card.append(s.faces.front);
       if (item.back) {
-        s.faces.back = makeFace(item.back, `${item.alt}, espalda`, i < 3, s, 'back');
+        s.faces.back = makeFace(item.back, `${item.alt}, espalda`, s, 'back');
         card.append(s.faces.back);
       }
       hang.append(card);
@@ -114,21 +114,22 @@ export function createRack(stage, track, opts = {}) {
 
   // Cada cara es un <canvas> con la foto y los bordes ya difuminados "horneados".
   // (Las máscaras CSS no se repintan bien en Chrome al cambiar la foto.)
-  function makeFace(src, alt, eager, slide, face) {
+  // La foto se pide recién cuando la prenda está cerca (ver render): una
+  // <img> fuera de la página con loading="lazy" nunca carga.
+  function makeFace(src, alt, slide, face) {
     const canvas = document.createElement('canvas');
     canvas.className = `face face-${face}`;
     canvas.setAttribute('role', 'img');
     canvas.setAttribute('aria-label', alt);
     const img = new Image();
     img.decoding = 'async';
-    img.loading = eager ? 'eager' : 'lazy';
     img.addEventListener('load', () => {
       drawFaded(canvas, img);
       canvas.classList.add('is-loaded');
       slide.tones[face] = sampleTone(img);
       onTone();
     }, { once: true });
-    img.src = src;
+    slide.loads.push(() => { img.src = src; });
     return canvas;
   }
 
@@ -186,6 +187,8 @@ export function createRack(stage, track, opts = {}) {
       const s = slides[i];
       const d = dist(i, pos);
       const ad = Math.abs(d);
+      // a la vista o a 3 prendas: pedir sus fotos (una sola vez)
+      if (ad < 3.5 && s.loads.length) s.loads.splice(0).forEach(f => f());
       if (ad > 2.4) {
         if (!s.hidden) { s.fig.style.visibility = 'hidden'; s.hidden = true; }
         continue;

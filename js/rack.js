@@ -16,6 +16,9 @@ export function drawFaded(canvas, img, maxW = 900) {
   canvas.width = W;
   canvas.height = H;
   const ctx = canvas.getContext('2d');
+  // 'high' achica sin dientes de sierra (el valor por defecto pixela bordados y texto)
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
   const r = Math.max(W / img.naturalWidth, H / img.naturalHeight);
   const dw = img.naturalWidth * r, dh = img.naturalHeight * r;
   ctx.drawImage(img, (W - dw) / 2, (H - dh) / 2, dw, dh);
@@ -81,7 +84,7 @@ export function createRack(stage, track, opts = {}) {
       hang.className = 'slide-hang';
       const card = document.createElement('div');
       card.className = 'slide-card';
-      const s = { fig, hang, card, hasBack: !!item.back, back: false, hidden: false, tones: {}, faces: {}, loads: [], flipTimer: 0 };
+      const s = { fig, hang, card, hasBack: !!item.back, back: false, hidden: false, tones: {}, faces: {}, faceList: [], active: false, flipTimer: 0 };
       s.faces.front = makeFace(item.front, item.alt, s, 'front');
       s.faces.front.classList.add('is-shown');
       card.append(s.faces.front);
@@ -114,8 +117,9 @@ export function createRack(stage, track, opts = {}) {
 
   // Cada cara es un <canvas> con la foto y los bordes ya difuminados "horneados".
   // (Las máscaras CSS no se repintan bien en Chrome al cambiar la foto.)
-  // La foto se pide recién cuando la prenda está cerca (ver render): una
-  // <img> fuera de la página con loading="lazy" nunca carga.
+  // La foto se pide y se dibuja cuando la prenda está cerca (ver render), al
+  // tamaño real de la pantalla (celulares con pantalla densa ven 3 px por
+  // punto); las lejanas se borran para no llenar la memoria del celular.
   function makeFace(src, alt, slide, face) {
     const canvas = document.createElement('canvas');
     canvas.className = `face face-${face}`;
@@ -123,13 +127,24 @@ export function createRack(stage, track, opts = {}) {
     canvas.setAttribute('aria-label', alt);
     const img = new Image();
     img.decoding = 'async';
-    img.addEventListener('load', () => {
-      drawFaded(canvas, img);
+    const paint = () => {
+      const target = Math.ceil(slide.fig.offsetWidth * Math.min(window.devicePixelRatio || 1, 3));
+      drawFaded(canvas, img, Math.max(600, target));
       canvas.classList.add('is-loaded');
-      slide.tones[face] = sampleTone(img);
+      slide.tones[face] = slide.tones[face] || sampleTone(img);
       onTone();
-    }, { once: true });
-    slide.loads.push(() => { img.src = src; });
+    };
+    img.addEventListener('load', () => { if (slide.active) paint(); }, { once: true });
+    slide.faceList.push({
+      show() {
+        if (img.complete && img.naturalWidth) paint();
+        else if (!img.getAttribute('src')) img.src = src;
+      },
+      drop() {
+        canvas.classList.remove('is-loaded');
+        canvas.width = canvas.height = 0;
+      },
+    });
     return canvas;
   }
 
@@ -187,8 +202,9 @@ export function createRack(stage, track, opts = {}) {
       const s = slides[i];
       const d = dist(i, pos);
       const ad = Math.abs(d);
-      // a la vista o a 3 prendas: pedir sus fotos (una sola vez)
-      if (ad < 3.5 && s.loads.length) s.loads.splice(0).forEach(f => f());
+      // a la vista o a 3 prendas: dibujar sus fotos; a más de 6: soltarlas
+      if (ad < 3.5 && !s.active) { s.active = true; s.faceList.forEach(f => f.show()); }
+      else if (ad > 6 && s.active) { s.active = false; s.faceList.forEach(f => f.drop()); }
       if (ad > 2.4) {
         if (!s.hidden) { s.fig.style.visibility = 'hidden'; s.hidden = true; }
         continue;

@@ -212,7 +212,7 @@ export function createRack(stage, track, opts = {}) {
       if (s.hidden) { s.fig.style.visibility = ''; s.hidden = false; }
       const k = Math.min(ad, 1);
       const scale = 1 - 0.16 * k;
-      s.fig.style.transform = `translate3d(${(d * spacing).toFixed(2)}px,0,0) scale(${scale.toFixed(4)})`;
+      s.fig.style.transform = `translate(${(d * spacing).toFixed(2)}px,0) scale(${scale.toFixed(4)})`;
       s.fig.style.opacity = (1 - Math.min(ad, 1.6) * 0.42).toFixed(3);
       s.fig.style.zIndex = String(100 - Math.round(ad * 10));
       s.hang.style.transform = `rotate(${(theta * (1 - 0.3 * k)).toFixed(3)}deg)`;

@@ -7,7 +7,8 @@
     "whatsapp": "573135511501"
   },
   "categories": [
-    { "id": "polos", "label": "Polos", "sizes": ["S", "M", "L", "XL", "XXL"] }
+    { "id": "polos", "label": "Polos", "sizes": ["S", "M", "L", "XL", "XXL"] },
+    { "id": "gorras", "label": "Gorras", "sizes": ["Única"] }
   ],
   "products": [
     {
@@ -91,6 +92,19 @@
       "tags": [],
       "published": true,
       "createdAt": "2026-12-03"
-    }
+    },
+    { "id": "gorra-negra-logo-blanco", "name": "Gorra Negra Logo Blanco", "category": "gorras", "price": 50000, "compareAtPrice": 60000, "description": "Gorra ajustable, talla única.", "colors": [{ "name": "Negro", "hex": "#1c1c1e", "images": { "front": "PRENDAS/GORRAS/gorra-01.jpg", "back": null } }], "sizes": [{ "label": "Única", "stock": 1 }], "tags": ["nuevo"], "published": true, "createdAt": "2026-12-04" },
+    { "id": "gorra-blanca-parche", "name": "Gorra Blanca Parche", "category": "gorras", "price": 50000, "compareAtPrice": 60000, "description": "Gorra ajustable, talla única.", "colors": [{ "name": "Blanco", "hex": "#e8e8e6", "images": { "front": "PRENDAS/GORRAS/gorra-02.jpg", "back": null } }], "sizes": [{ "label": "Única", "stock": 1 }], "tags": ["nuevo"], "published": true, "createdAt": "2026-12-04" },
+    { "id": "gorra-trucker-negra-parche", "name": "Gorra Trucker Negra Parche", "category": "gorras", "price": 50000, "compareAtPrice": 60000, "description": "Gorra trucker con malla atrás, ajustable, talla única.", "colors": [{ "name": "Negro", "hex": "#1d1d1d", "images": { "front": "PRENDAS/GORRAS/gorra-03.jpg", "back": null } }], "sizes": [{ "label": "Única", "stock": 1 }], "tags": ["nuevo"], "published": true, "createdAt": "2026-12-04" },
+    { "id": "gorra-trucker-gris", "name": "Gorra Trucker Gris", "category": "gorras", "price": 50000, "compareAtPrice": 60000, "description": "Gorra trucker con malla atrás, ajustable, talla única.", "colors": [{ "name": "Gris", "hex": "#b9b6ae", "images": { "front": "PRENDAS/GORRAS/gorra-04.jpg", "back": null } }], "sizes": [{ "label": "Única", "stock": 1 }], "tags": ["nuevo"], "published": true, "createdAt": "2026-12-04" },
+    { "id": "gorra-negra-visera-gris", "name": "Gorra Negra Visera Gris", "category": "gorras", "price": 50000, "compareAtPrice": 60000, "description": "Gorra ajustable, talla única.", "colors": [{ "name": "Negro", "hex": "#202020", "images": { "front": "PRENDAS/GORRAS/gorra-05.jpg", "back": null } }], "sizes": [{ "label": "Única", "stock": 1 }], "tags": ["nuevo"], "published": true, "createdAt": "2026-12-04" },
+    { "id": "gorra-rosa-gamuza", "name": "Gorra Rosa Gamuza", "category": "gorras", "price": 50000, "compareAtPrice": 60000, "description": "Gorra en gamuza con bordado tono sobre tono, ajustable, talla única.", "colors": [{ "name": "Rosa", "hex": "#d8a7a8", "images": { "front": "PRENDAS/GORRAS/gorra-06.jpg", "back": null } }], "sizes": [{ "label": "Única", "stock": 1 }], "tags": ["nuevo"], "published": true, "createdAt": "2026-12-04" },
+    { "id": "gorra-negra-deportiva", "name": "Gorra Negra Deportiva", "category": "gorras", "price": 50000, "compareAtPrice": 60000, "description": "Gorra deportiva con perforaciones laterales, ajustable, talla única.", "colors": [{ "name": "Negro", "hex": "#2a2b2e", "images": { "front": "PRENDAS/GORRAS/gorra-07.jpg", "back": null } }], "sizes": [{ "label": "Única", "stock": 1 }], "tags": ["nuevo"], "published": true, "createdAt": "2026-12-04" },
+    { "id": "gorra-negra-gamuza", "name": "Gorra Negra Gamuza", "category": "gorras", "price": 50000, "compareAtPrice": 60000, "description": "Gorra en gamuza con bordado tono sobre tono, ajustable, talla única.", "colors": [{ "name": "Negro", "hex": "#2b2b2b", "images": { "front": "PRENDAS/GORRAS/gorra-08.jpg", "back": null } }], "sizes": [{ "label": "Única", "stock": 1 }], "tags": ["nuevo"], "published": true, "createdAt": "2026-12-04" },
+    { "id": "gorra-gris-oscuro-parche", "name": "Gorra Gris Oscuro Parche", "category": "gorras", "price": 50000, "compareAtPrice": 60000, "description": "Gorra deportiva con parche al frente, ajustable, talla única.", "colors": [{ "name": "Gris oscuro", "hex": "#3a3b3d", "images": { "front": "PRENDAS/GORRAS/gorra-09.jpg", "back": null } }], "sizes": [{ "label": "Única", "stock": 1 }], "tags": ["nuevo"], "published": true, "createdAt": "2026-12-04" },
+    { "id": "gorra-cafe-gamuza", "name": "Gorra Café Gamuza", "category": "gorras", "price": 50000, "compareAtPrice": 60000, "description": "Gorra en gamuza con parche bordado, ajustable, talla única.", "colors": [{ "name": "Café", "hex": "#a48b6c", "images": { "front": "PRENDAS/GORRAS/gorra-10.jpg", "back": null } }], "sizes": [{ "label": "Única", "stock": 1 }], "tags": ["nuevo"], "published": true, "createdAt": "2026-12-04" },
+    { "id": "gorra-trucker-camuflada", "name": "Gorra Trucker Camuflada", "category": "gorras", "price": 50000, "compareAtPrice": 60000, "description": "Gorra trucker camuflada con malla atrás, ajustable, talla única.", "colors": [{ "name": "Camuflado gris", "hex": "#5d6266", "images": { "front": "PRENDAS/GORRAS/gorra-11.jpg", "back": null } }], "sizes": [{ "label": "Única", "stock": 1 }], "tags": ["nuevo"], "published": true, "createdAt": "2026-12-04" },
+    { "id": "gorra-estampada-verde", "name": "Gorra Estampada Verde", "category": "gorras", "price": 50000, "compareAtPrice": 60000, "description": "Gorra estampada, ajustable, talla única.", "colors": [{ "name": "Verde", "hex": "#3d6b70", "images": { "front": "PRENDAS/GORRAS/gorra-12.jpg", "back": null } }], "sizes": [{ "label": "Única", "stock": 1 }], "tags": ["nuevo"], "published": true, "createdAt": "2026-12-04" },
+    { "id": "gorra-azul-agua", "name": "Gorra Azul Agua", "category": "gorras", "price": 50000, "compareAtPrice": 60000, "description": "Gorra deportiva con perforaciones laterales, ajustable, talla única.", "colors": [{ "name": "Azul agua", "hex": "#6aa7b0", "images": { "front": "PRENDAS/GORRAS/gorra-13.jpg", "back": null } }], "sizes": [{ "label": "Única", "stock": 1 }], "tags": ["nuevo"], "published": true, "createdAt": "2026-12-04" }
   ]
 }

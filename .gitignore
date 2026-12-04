@@ -3,3 +3,6 @@ _backups/
 Thumbs.db
 desktop.ini
 .DS_Store
+
+# Fotos originales sin comprimir (se suben las .jpg)
+PRENDAS/GORRAS/[0-9]*.png

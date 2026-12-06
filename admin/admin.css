@@ -319,6 +319,13 @@ button.backup { width: 100%; text-align: left; }
 .size-row .lbl { min-width: 44px; font-weight: 800; font-size: 15px; }
 .size-row .stock-txt { flex: 1; font-size: 12px; color: var(--muted); }
 .size-row.is-out .stock-txt { color: var(--danger); font-weight: 600; }
+.size-row { flex-wrap: wrap; }
+.size-photos { flex: 1 0 100%; display: flex; align-items: center; gap: 8px; padding: 2px 0 4px; }
+.size-photos > span { flex: 1; font-size: 11px; color: var(--muted); }
+.photo.mini { width: 54px; border-radius: 9px; }
+.photo.mini .ph { padding: 2px; gap: 2px; font-size: 9px; }
+.photo.mini .ph b { font-size: 16px; }
+.photo.mini .remove { top: 3px; right: 3px; width: 22px; height: 22px; }
 .stepper { display: flex; align-items: center; border: 1px solid var(--line); border-radius: 11px; }
 .stepper button { width: 36px; height: 36px; font-size: 18px; }
 .stepper output { min-width: 28px; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }

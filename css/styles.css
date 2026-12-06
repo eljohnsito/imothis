@@ -253,6 +253,8 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--ink); outline-o
 .size:active { transform: scale(.94); }
 .size[aria-checked="true"] { background: var(--ink); border-color: var(--ink); color: var(--bg); }
 .size:disabled { color: rgba(18, 18, 18, .28); text-decoration: line-through; cursor: not-allowed; }
+/* talla que esta prenda no tiene, pero otras sí: lleva a ver todo en esa talla */
+.size.is-other { border-style: dashed; border-color: rgba(18, 18, 18, .3); color: var(--muted); }
 
 .add {
   height: 52px; padding: 0 20px; border-radius: 15px;

@@ -429,17 +429,25 @@ function openEditor(id) {
     toast('Prenda eliminada (al publicar).');
   };
 
-  async function pickPhoto(face, file) {
+  // size: talla con fotos propias (otra unidad de la misma prenda); sin size, las del color.
+  async function pickPhoto(face, file, size = null) {
     if (!file) return;
-    busyFace = face;
+    busyFace = size ? `${size.label}:${face}` : face;
     draw();
     try {
       const img = await prepareImage(file);
       const folder = `PRENDAS/${slugify(p.category || 'general').toUpperCase()}`;
       const rand = Math.random().toString(36).slice(2, 7);
-      const path = `${folder}/${slugify(p.name || 'prenda')}-${face}-${rand}.${img.ext}`;
+      const tail = size ? `-${slugify(size.label)}` : '';
+      const path = `${folder}/${slugify(p.name || 'prenda')}${tail}-${face}-${rand}.${img.ext}`;
       S.pending.set(path, img.blob);
       S.previews.set(path, URL.createObjectURL(img.blob));
+      if (size) {
+        size.images ??= { front: null, back: null };
+        size.images[face] = path;
+        if (!size.images.front) toast('Sube también la foto de frente de esta talla.', 3000);
+        return;
+      }
       p.colors[0].images[face] = path;
       if (face === 'front' && !colorTouched) p.colors[0].hex = img.color;
       if (!img.portrait) toast('Tip: las fotos verticales (prenda colgada) se ven mejor en la tienda.', 3500);
@@ -473,6 +481,26 @@ function openEditor(id) {
       h('span', {}, label), control, errors[key] && h('span', { class: 'error' }, errors[key]));
   }
 
+  // Fotos propias de una talla (mini): frente y espalda, opcionales.
+  function sizePhoto(s, face, label) {
+    const path = s.images?.[face];
+    const input = h('input', { type: 'file', accept: 'image/*', onchange: e => pickPhoto(face, e.target.files[0], s) });
+    return h('label', { class: `photo mini${path ? ' has-img' : ''}`, title: `${label} talla ${s.label}` },
+      input,
+      path ? h('img', { src: imgSrc(path), alt: `${label} talla ${s.label}` }) : h('span', { class: 'ph' }, h('b', {}, '+'), label),
+      path && h('button', {
+        class: 'remove', type: 'button', 'aria-label': `Quitar foto ${label} de la talla ${s.label}`,
+        onclick: e => {
+          e.preventDefault();
+          s.images[face] = null;
+          if (!s.images.front && !s.images.back) delete s.images;
+          draw();
+        },
+      }, icon('x', 14)),
+      busyFace === `${s.label}:${face}` && h('span', { class: 'busy' }, h('span', { class: 'spinner' })),
+    );
+  }
+
   function sizesEditor() {
     const cat = S.draft.categories.find(c => c.id === p.category);
     const addInput = h('input', { class: 'input', placeholder: 'Otra talla (ej. 32, Única)', maxlength: 10 });
@@ -495,6 +523,9 @@ function openEditor(id) {
             h('output', {}, s.stock),
             h('button', { type: 'button', 'aria-label': `Más ${s.label}`, onclick: () => { s.stock += 1; draw(); } }, '+')),
           h('button', { class: 'icon-btn', type: 'button', 'aria-label': `Quitar talla ${s.label}`, onclick: () => { p.sizes.splice(i, 1); draw(); } }, icon('x', 16)),
+          p.sizes.length > 1 && h('div', { class: 'size-photos' },
+            h('span', {}, s.images ? 'Fotos de esta talla' : 'Fotos propias (opcional)'),
+            sizePhoto(s, 'front', 'Frente'), sizePhoto(s, 'back', 'Espalda')),
         )),
         h('div', { class: 'add-size' },
           addInput,
@@ -502,12 +533,13 @@ function openEditor(id) {
         cat && h('button', {
           class: 'btn btn-ghost btn-sm', type: 'button',
           onclick: () => {
-            p.sizes = cat.sizes.map(label => ({ label, stock: p.sizes.find(s => s.label === label)?.stock ?? 1 }));
+            // conserva unidades y fotos de las tallas que ya estaban
+            p.sizes = cat.sizes.map(label => p.sizes.find(s => s.label === label) ?? { label, stock: 1 });
             draw();
           },
         }, `Usar tallas de ${cat.label}: ${cat.sizes.join(' · ')}`)),
       errors.sizes && h('span', { class: 'error' }, errors.sizes),
-      h('span', { class: 'photo-help' }, 'Una talla en 0 aparece tachada en la tienda.'));
+      h('span', { class: 'photo-help' }, 'Una talla en 0 aparece tachada en la tienda. Si una talla es otra unidad (ej. el mismo jean en 34), ponle sus propias fotos: la tienda las muestra al elegir esa talla.'));
   }
 
   function draw() {
@@ -1013,19 +1045,26 @@ async function restore(file) {
 // prenda) al publicar, por si se subieron antes de escribir el nombre.
 function renamePendingPhotos() {
   for (const p of S.draft.products) {
-    for (const face of ['front', 'back']) {
-      const path = p.colors[0].images[face];
-      if (!path || !S.pending.has(path)) continue;
-      const ext = path.split('.').pop();
-      const rand = Math.random().toString(36).slice(2, 7);
-      const next = `PRENDAS/${slugify(p.category).toUpperCase()}/${p.id}-${face}-${rand}.${ext}`;
-      S.pending.set(next, S.pending.get(path));
-      S.previews.set(next, S.previews.get(path));
-      S.pending.delete(path);
-      p.colors[0].images[face] = next;
+    const sets = [[p.colors[0].images, ''], ...p.sizes.filter(s => s.images).map(s => [s.images, `-${slugify(s.label)}`])];
+    for (const [images, suffix] of sets) {
+      for (const face of ['front', 'back']) {
+        const path = images[face];
+        if (!path || !S.pending.has(path)) continue;
+        const ext = path.split('.').pop();
+        const rand = Math.random().toString(36).slice(2, 7);
+        const next = `PRENDAS/${slugify(p.category).toUpperCase()}/${p.id}${suffix}-${face}-${rand}.${ext}`;
+        S.pending.set(next, S.pending.get(path));
+        S.previews.set(next, S.previews.get(path));
+        S.pending.delete(path);
+        images[face] = next;
+      }
     }
   }
 }
+
+// Todas las fotos de una prenda: las del color y las propias de cada talla.
+const productPhotos = p => [p.colors[0].images, ...p.sizes.map(s => s.images).filter(Boolean)]
+  .flatMap(img => [img.front, img.back]).filter(Boolean);
 
 // ---------- Pedido (desde el enlace de WhatsApp) ----------
 // Los precios salen del catálogo, no del mensaje: eso es lo que se cobra.
@@ -1518,7 +1557,7 @@ async function publish(message, opts = {}) {
 
     renamePendingPhotos();
     const files = [];
-    const used = new Set(S.draft.products.flatMap(p => [p.colors[0].images.front, p.colors[0].images.back]).filter(Boolean));
+    const used = new Set(S.draft.products.flatMap(productPhotos));
     for (const [path, blob] of S.pending) if (used.has(path)) files.push({ path, blob });
 
     // respaldo de la versión que se reemplaza + limpiar los más viejos

@@ -8,7 +8,8 @@
 //   categories: [{ id, label, sizes: ['S','M',...] }],
 //   products:   [{ id, name, category, price, compareAtPrice, description, tags, published,
 //                  createdAt, colors: [{ name, hex, images: { front, back } }],
-//                  sizes: [{ label, stock }] }]
+//                  sizes: [{ label, stock, images?: { front, back } }] }]
+//   (images en una talla = fotos de esa unidad; si no hay, se usan las del color)
 // }
 
 export const DEFAULT_SIZES = ['S', 'M', 'L', 'XL'];
@@ -51,7 +52,12 @@ export function normalizeProduct(raw = {}) {
     })),
     sizes: (raw.sizes ?? []).map(s => (typeof s === 'string'
       ? { label: s, stock: 1 }
-      : { label: String(s.label), stock: Math.max(0, Math.floor(Number(s.stock) || 0)) })),
+      : {
+        label: String(s.label),
+        stock: Math.max(0, Math.floor(Number(s.stock) || 0)),
+        // Fotos propias de esa talla (opcional): misma prenda, otra unidad.
+        ...(s.images?.front ? { images: { front: s.images.front, back: s.images.back || null } } : {}),
+      })),
     tags: Array.isArray(raw.tags) ? raw.tags : [],
     published: raw.published !== false,
     createdAt: raw.createdAt ?? new Date().toISOString().slice(0, 10),
@@ -138,6 +144,8 @@ export function validateProduct(p, categories = []) {
   if (p.compareAtPrice && p.compareAtPrice <= p.price) errors.compareAtPrice = 'El precio anterior debe ser mayor al actual';
   if (!p.colors[0]?.images.front) errors.images = 'Falta la foto de frente';
   if (!p.sizes.length) errors.sizes = 'Agrega al menos una talla';
+  const noFront = p.sizes.find(s => s.images && !s.images.front);
+  if (noFront) errors.sizes = `A la talla ${noFront.label} le falta la foto de frente`;
   return errors;
 }
 

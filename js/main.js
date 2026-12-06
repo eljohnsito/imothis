@@ -36,6 +36,7 @@ const state = {
   store: null, products: [], index: 0, category: null,
   size: new Map(),   // talla elegida por prenda
   sizeFilter: null,  // "mi talla": solo se muestran prendas con esa talla disponible
+  anchor: null,      // prenda desde la que se cambió de talla: las parecidas salen primero
 };
 const current = () => state.products[state.index];
 
@@ -171,7 +172,8 @@ function listFor(id) {
   const base = id === SALE_ID
     ? state.store.products.filter(isOnSale)
     : state.store.products.filter(p => p.category === id);
-  return base.filter(fitsSize);
+  const list = base.filter(fitsSize);
+  return state.sizeFilter && state.anchor ? bySimilarity(list, state.anchor) : list;
 }
 
 function showList(list, startIndex, intro) {
@@ -183,11 +185,42 @@ function showList(list, startIndex, intro) {
   if (empty) el.stageMsg.textContent = `No hay prendas en talla ${state.sizeFilter} en esta sección. Toca «Talla ${state.sizeFilter} ✕» arriba para ver todas.`;
   document.querySelector('.info').style.visibility = empty ? 'hidden' : '';
   el.faceTag.hidden = true;
-  rack.setItems(list.map(p => ({
-    front: p.colors[0].images.front,
-    back: p.colors[0].images.back,
-    alt: p.name,
-  })), startIndex, { intro });
+  rack.setItems(list.map(p => {
+    const img = imagesFor(p);
+    return { front: img.front, back: img.back, alt: p.name };
+  }), startIndex, { intro });
+}
+
+// Fotos de la talla que se está viendo: si esa talla es otra unidad con fotos
+// propias (ej. el mismo jean en 32 y en 34), se muestra esa.
+function imagesFor(p, size = viewSize(p)) {
+  return p.sizes.find(s => s.label === size)?.images ?? p.colors[0].images;
+}
+const viewSize = p => chosenSize(p) ?? state.sizeFilter;
+
+// ---------- Prendas parecidas ----------
+// Al pasar a otra talla, primero salen las prendas más parecidas a la que se
+// estaba viendo (color y estilo), luego el resto en su orden normal.
+const STOP = new Set(['jean', 'jeans', 'polo', 'gorra', 'esqueleto', 'pantalon', 'de', 'con', 'y', 'el', 'la']);
+const words = p => new Set(p.name.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+  .split(/[^a-z0-9]+/).filter(w => w && !STOP.has(w)));
+const rgb = hex => {
+  const n = parseInt(String(hex).replace('#', ''), 16) || 0;
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+};
+
+function similarity(a, b) {
+  const [c1, c2] = [rgb(a.colors[0].hex), rgb(b.colors[0].hex)];
+  const color = 1 - Math.hypot(c1[0] - c2[0], c1[1] - c2[1], c1[2] - c2[2]) / 441.7;
+  const wa = words(a), wb = words(b);
+  const shared = [...wa].filter(w => wb.has(w)).length;
+  const style = shared / Math.max(1, new Set([...wa, ...wb]).size);
+  return 0.55 * color + 0.3 * style + 0.1 * (a.category === b.category) + 0.05 * (a.price === b.price);
+}
+
+function bySimilarity(list, anchor) {
+  const score = new Map(list.map(p => [p, p.id === anchor.id ? Infinity : similarity(anchor, p)]));
+  return [...list].sort((x, y) => score.get(y) - score.get(x)); // sort estable: empates quedan como estaban
 }
 
 // ---------- Orden aleatorio ----------
@@ -228,17 +261,34 @@ function chosenSize(p) {
   return f && stockOf(p, f) > 0 ? f : null;
 }
 
-function setSizeFilter(label) {
+// Tallas que muestra la ficha: las de la prenda y, además, las de su categoría
+// que otra prenda tiene disponibles (para saltar a ver todo en esa talla).
+function sizeOptions(p) {
+  const own = new Map(p.sizes.map(s => [s.label, s]));
+  const inStock = label => state.store.products.some(q => q.category === p.category && stockOf(q, label) > 0);
+  const labels = [...new Set([...catSizes(p), ...p.sizes.map(s => s.label)])];
+  return labels.flatMap(label => {
+    const s = own.get(label);
+    if (s?.stock > 0) return [{ label, own: true }];
+    if (inStock(label)) return [{ label, own: false }];
+    return s ? [{ label, own: true, out: true }] : [];
+  });
+}
+
+// anchor: prenda desde la que se cambia de talla (las parecidas salen primero).
+function setSizeFilter(label, anchor = null) {
   if (state.sizeFilter === label) return;
   const keep = current();
-  const before = state.products.length;
   state.sizeFilter = label;
+  state.anchor = label ? anchor : null;
   el.sizeChip.hidden = !label;
   el.sizeChipLabel.textContent = label ?? '';
   const list = listFor(state.category);
-  showList(list, Math.max(0, list.indexOf(keep)), false);
+  showList(list, state.anchor ? 0 : Math.max(0, list.indexOf(keep)), false);
   if (!reducedMotion) el.track.animate([{ opacity: 0.35 }, { opacity: 1 }], { duration: 380, easing: EASE });
-  if (label && list.length < before) toast(`Solo prendas en talla ${label}`);
+  if (label && list.length) {
+    toast(state.anchor && list.length > 1 ? `Talla ${label} · primero lo más parecido` : `Prendas en talla ${label}`);
+  }
 }
 
 // ---------- Ficha de producto ----------
@@ -305,20 +355,27 @@ function setName(name, dir) {
 
 function renderSizes(p) {
   const chosen = chosenSize(p);
-  el.sizes.replaceChildren(...p.sizes.map(s => {
+  const label = state.store.categories.find(c => c.id === p.category)?.label.toLowerCase() || 'prendas';
+  el.sizes.replaceChildren(...sizeOptions(p).map(s => {
     const b = document.createElement('button');
     b.type = 'button';
-    b.className = 'size';
+    b.className = s.own ? 'size' : 'size is-other';
     b.setAttribute('role', 'radio');
     b.textContent = s.label;
-    b.disabled = s.stock <= 0;
+    b.disabled = !!s.out;
     b.setAttribute('aria-checked', String(chosen === s.label));
-    if (b.disabled) b.setAttribute('aria-label', `${s.label}, agotada`);
+    if (s.out) b.setAttribute('aria-label', `${s.label}, agotada`);
+    if (!s.own) {
+      b.setAttribute('aria-label', `Ver ${label} en talla ${s.label}`);
+      b.title = `Esta prenda no viene en ${s.label}: toca para ver ${label} en ${s.label}`;
+    }
     b.addEventListener('click', () => {
-      state.size.set(p.id, s.label);
-      setSizeFilter(s.label);
-      renderSizes(p);
-      renderAdd(p);
+      if (s.own) state.size.set(p.id, s.label);
+      setSizeFilter(s.label, p);
+      if (current() === p) {
+        renderSizes(p);
+        renderAdd(p);
+      }
     });
     return b;
   }));
@@ -391,7 +448,7 @@ function addToBag() {
   cart.add({
     productId: p.id, name: p.name, size,
     color: p.colors[0].name, price: p.price, was: isOnSale(p) ? p.compareAtPrice : null,
-    image: p.colors[0].images.front,
+    image: imagesFor(p, size).front,
   });
   if (navigator.vibrate) try { navigator.vibrate([8, 40, 12]); } catch {}
   rack.nudge(30);

@@ -212,7 +212,7 @@ function renderLogin(error) {
   app.replaceChildren(h('div', { class: 'login' },
     h('div', {},
       h('div', { class: 'kicker' }, 'Panel de la tienda'),
-      h('h1', { class: 'display' }, 'ImOthis')),
+      h('h1', { class: 'display' }, 'OTH Style')),
     S.order && h('p', { class: 'notice' }, `Pedido #${S.order.id}: este enlace es solo para la tienda. Entra con tu clave para verlo.`),
     h('p', { class: 'muted' }, 'Pega tu clave de GitHub para administrar las prendas. Se guarda solo en este dispositivo.'),
     error && h('p', { class: 'error' }, error),
@@ -229,7 +229,7 @@ function renderLogin(error) {
       h('summary', {}, '¿Cómo consigo la clave? (una sola vez)'),
       h('ol', {},
         h('li', {}, 'Abre ', h('a', { href: tokenUrl, target: '_blank', rel: 'noopener' }, 'esta página de GitHub'), ' (con tu cuenta iniciada).'),
-        h('li', {}, 'En ', h('b', {}, 'Token name'), ' escribe ', h('code', {}, 'Panel ImOthis'), '. En ', h('b', {}, 'Expiration'), ' elige 1 año.'),
+        h('li', {}, 'En ', h('b', {}, 'Token name'), ' escribe ', h('code', {}, 'Panel OTH Style'), '. En ', h('b', {}, 'Expiration'), ' elige 1 año.'),
         h('li', {}, 'En ', h('b', {}, 'Repository access'), ' elige ', h('b', {}, 'Only select repositories'), ' → ', h('code', {}, 'imothis'), '.'),
         h('li', {}, 'En ', h('b', {}, 'Permissions → Repository permissions'), ', busca ', h('b', {}, 'Contents'), ' y ponlo en ', h('b', {}, 'Read and write'), '.'),
         h('li', {}, 'Toca ', h('b', {}, 'Generate token'), ', copia la clave (empieza con ', h('code', {}, 'github_pat_'), ') y pégala arriba.'),
@@ -665,7 +665,7 @@ async function downloadTemplatePng() {
     c.width = 1200; c.height = 1600;
     c.getContext('2d').drawImage(img, 0, 0, 1200, 1600);
     const blob = await new Promise(r => c.toBlob(r, 'image/png'));
-    download('plantilla-fotos-imothis.png', blob, 'image/png');
+    download('plantilla-fotos-oth-style.png', blob, 'image/png');
     toast('Plantilla descargada (1200 × 1600, fondo transparente)', 3000);
   } catch {
     window.open(TEMPLATE_SRC, '_blank', 'noopener');
@@ -1440,12 +1440,12 @@ function exportSalesCsv(delivered) {
     }
   }
   const today = toLocalInput(new Date().toISOString()).slice(0, 10);
-  download(`ventas-imothis-${today}.csv`, `﻿${rows.map(r => r.map(cell).join(';')).join('\r\n')}`, 'text/csv;charset=utf-8');
+  download(`ventas-oth-style-${today}.csv`, `﻿${rows.map(r => r.map(cell).join(';')).join('\r\n')}`, 'text/csv;charset=utf-8');
 }
 
 function exportOrdersJson() {
   const today = toLocalInput(new Date().toISOString()).slice(0, 10);
-  download(`pedidos-imothis-${today}.json`, `${JSON.stringify(S.orders, null, 2)}\n`, 'application/json');
+  download(`pedidos-oth-style-${today}.json`, `${JSON.stringify(S.orders, null, 2)}\n`, 'application/json');
 }
 
 // ---------- Pedidos (lista) ----------

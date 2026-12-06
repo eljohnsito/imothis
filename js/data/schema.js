@@ -79,7 +79,7 @@ export function normalizeCatalog(raw = {}) {
     version: 2,
     updatedAt: raw.updatedAt ?? null,
     settings: {
-      storeName: String(st.storeName ?? 'ImOthis'),
+      storeName: String(st.storeName ?? 'OTH Style'),
       marquee: (st.marquee ?? []).map(String).filter(t => t.trim()),
       whatsapp: String(st.whatsapp ?? '').replace(/\D/g, ''),
       shuffle: st.shuffle !== false, // orden aleatorio por visitante

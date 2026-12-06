@@ -1,4 +1,4 @@
-# ImOthis — tienda web
+# OTH Style — tienda web
 
 Tienda pensada para celular: las prendas cuelgan de un riel, se cambian deslizando (en ciclo,
 sin final) y **un toque** las gira (frente/espalda). Cada visitante las ve en otro orden y, al

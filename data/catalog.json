@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "updatedAt": "2026-12-10T16:11:59.000Z",
+  "updatedAt": "2026-12-10T16:36:04.000Z",
   "settings": {
     "storeName": "OTH Style",
     "marquee": ["Nueva colección", "Envíos a toda Colombia", "Cambios hasta 7 días", "Polos premium"],
@@ -10,7 +10,7 @@
     { "id": "polos", "label": "Polos", "sizes": ["S", "M", "L", "XL", "XXL"] },
     { "id": "gorras", "label": "Gorras", "sizes": ["Única"] },
     { "id": "esqueletos", "label": "Esqueletos", "sizes": ["S", "M", "L", "XL"] },
-    { "id": "pantalones", "label": "Pantalones", "sizes": ["32", "34", "36"] }
+    { "id": "pantalones", "label": "Pantalones", "sizes": ["28", "32", "34", "36"] }
   ],
   "products": [
     {
@@ -157,6 +157,10 @@
     { "id": "jean-azul-hielo-desgastado", "name": "Jean Azul Hielo Desgastado", "category": "pantalones", "price": 85000, "compareAtPrice": null, "description": "Jean azul muy claro con bigotes marcados y rasgados suaves.", "colors": [{ "name": "Azul hielo", "hex": "#8aa6c0", "images": { "front": "PRENDAS/PANTALONES/jean-azul-hielo-desgastado.jpg", "back": "PRENDAS/PANTALONES/jean-azul-hielo-desgastado-espalda.jpg" } }], "sizes": [{ "label": "36", "stock": 1 }], "tags": ["nuevo"], "published": true, "createdAt": "2026-12-07" },
     { "id": "jean-azul-rodillas-rotas", "name": "Jean Azul Rodillas Rotas", "category": "pantalones", "price": 85000, "compareAtPrice": null, "description": "Jean azul medio con rotos grandes en las rodillas.", "colors": [{ "name": "Azul medio", "hex": "#3b5c8c", "images": { "front": "PRENDAS/PANTALONES/jean-azul-rodillas-rotas.jpg", "back": "PRENDAS/PANTALONES/jean-azul-rodillas-rotas-espalda.jpg" } }], "sizes": [{ "label": "36", "stock": 1 }], "tags": ["nuevo"], "published": true, "createdAt": "2026-12-07" },
     { "id": "jean-celeste-destroyed", "name": "Jean Celeste Destroyed", "category": "pantalones", "price": 85000, "compareAtPrice": null, "description": "Jean azul celeste con rotos marcados en muslos y rodillas.", "colors": [{ "name": "Azul celeste", "hex": "#6b8db5", "images": { "front": "PRENDAS/PANTALONES/jean-celeste-destroyed.jpg", "back": "PRENDAS/PANTALONES/jean-celeste-destroyed-espalda.jpg" } }], "sizes": [{ "label": "36", "stock": 1 }], "tags": ["nuevo"], "published": true, "createdAt": "2026-12-07" },
-    { "id": "jean-azul-bigotes", "name": "Jean Azul con Bigotes", "category": "pantalones", "price": 85000, "compareAtPrice": null, "description": "Jean azul medio con bigotes marcados y lavado suave.", "colors": [{ "name": "Azul medio", "hex": "#3f6390", "images": { "front": "PRENDAS/PANTALONES/jean-azul-bigotes.jpg", "back": "PRENDAS/PANTALONES/jean-azul-bigotes-espalda.jpg" } }], "sizes": [{ "label": "36", "stock": 1 }], "tags": ["nuevo"], "published": true, "createdAt": "2026-12-07" }
+    { "id": "jean-azul-bigotes", "name": "Jean Azul con Bigotes", "category": "pantalones", "price": 85000, "compareAtPrice": null, "description": "Jean azul medio con bigotes marcados y lavado suave.", "colors": [{ "name": "Azul medio", "hex": "#3f6390", "images": { "front": "PRENDAS/PANTALONES/jean-azul-bigotes.jpg", "back": "PRENDAS/PANTALONES/jean-azul-bigotes-espalda.jpg" } }], "sizes": [{ "label": "36", "stock": 1 }], "tags": ["nuevo"], "published": true, "createdAt": "2026-12-07" },
+    { "id": "jean-carpintero-azul-claro", "name": "Jean Carpintero Azul Claro", "category": "pantalones", "price": 85000, "compareAtPrice": null, "description": "Jean carpintero azul claro de corte recto con bolsillo lateral y costuras marcadas.", "colors": [{ "name": "Azul claro", "hex": "#8fb0c8", "images": { "front": "PRENDAS/PANTALONES/jean-carpintero-azul-claro.jpg", "back": "PRENDAS/PANTALONES/jean-carpintero-azul-claro-espalda.jpg" } }], "sizes": [{ "label": "28", "stock": 1 }], "tags": ["nuevo"], "published": true, "createdAt": "2026-12-10" },
+    { "id": "pantalon-chino-beige", "name": "Pantalón Chino Beige", "category": "pantalones", "price": 80000, "compareAtPrice": null, "description": "Pantalón chino beige de corte slim, liso y cómodo.", "colors": [{ "name": "Beige", "hex": "#cbb894", "images": { "front": "PRENDAS/PANTALONES/pantalon-chino-beige.jpg", "back": "PRENDAS/PANTALONES/pantalon-chino-beige-espalda.jpg" } }], "sizes": [{ "label": "34", "stock": 1 }, { "label": "36", "stock": 1 }], "tags": ["nuevo"], "published": true, "createdAt": "2026-12-10" },
+    { "id": "pantalon-chino-caqui", "name": "Pantalón Chino Caqui", "category": "pantalones", "price": 80000, "compareAtPrice": null, "description": "Pantalón chino caqui de corte slim con botón café.", "colors": [{ "name": "Caqui", "hex": "#b99b72", "images": { "front": "PRENDAS/PANTALONES/pantalon-chino-caqui.jpg", "back": "PRENDAS/PANTALONES/pantalon-chino-caqui-espalda.jpg" } }], "sizes": [{ "label": "36", "stock": 1 }], "tags": ["nuevo"], "published": true, "createdAt": "2026-12-10" },
+    { "id": "pantalon-chino-negro", "name": "Pantalón Chino Negro", "category": "pantalones", "price": 80000, "compareAtPrice": null, "description": "Pantalón chino negro de corte slim, ideal para vestir.", "colors": [{ "name": "Negro", "hex": "#2a2b2e", "images": { "front": "PRENDAS/PANTALONES/pantalon-chino-negro.jpg", "back": "PRENDAS/PANTALONES/pantalon-chino-negro-espalda.jpg" } }], "sizes": [{ "label": "34", "stock": 1 }], "tags": ["nuevo"], "published": true, "createdAt": "2026-12-10" }
   ]
 }

@@ -5,7 +5,7 @@
 //   version, updatedAt,
 //   settings:   { storeName, marquee: [texto], whatsapp, sale: { active, title, endsAt } },
 //   coupons:    [{ id, codeHash, codeHint, type: 'percent'|'amount', value, minTotal, endsAt, active }],
-//   categories: [{ id, label, sizes: ['S','M',...] }],
+//   categories: [{ id, label, sizes: ['S','M',...], image }],
 //   products:   [{ id, name, category, price, compareAtPrice, description, tags, published,
 //                  createdAt, colors: [{ name, hex, images: { front, back } }],
 //                  sizes: [{ label, stock, images?: { front, back } }] }]
@@ -33,6 +33,7 @@ export function normalizeCategory(raw = {}) {
     id: raw.id || slugify(label),
     label,
     sizes: (raw.sizes ?? DEFAULT_SIZES).map(s => String(s).trim()).filter(Boolean),
+    image: raw.image || null, // foto de la tarjeta; sin ella se usa la de una prenda
   };
 }
 

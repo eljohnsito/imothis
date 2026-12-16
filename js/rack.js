@@ -10,7 +10,9 @@ export const FADE = { side: 0.1, top: 0.035, bottom: 0.87 };
 
 // Dibuja la foto recortada a 3:4 (como object-fit: cover) con los bordes
 // difuminados "horneados". La usan el perchero y el panel (revisar encuadre).
-export function drawFaded(canvas, img, maxW = 900) {
+// `lift`: { from, to } aclara la foto para que su fondo (from) quede del color de
+// la página (to). Es ganancia por canal, así que lo oscuro casi no cambia.
+export function drawFaded(canvas, img, maxW = 900, lift = null) {
   const W = Math.min(img.naturalWidth, maxW);
   const H = Math.round(W * 4 / 3);
   canvas.width = W;
@@ -22,6 +24,12 @@ export function drawFaded(canvas, img, maxW = 900) {
   const r = Math.max(W / img.naturalWidth, H / img.naturalHeight);
   const dw = img.naturalWidth * r, dh = img.naturalHeight * r;
   ctx.drawImage(img, (W - dw) / 2, (H - dh) / 2, dw, dh);
+  if (lift) {
+    const add = lift.from.map((v, k) => Math.round(255 * Math.max(0, Math.min(0.2, 1 - v / lift.to[k]))));
+    ctx.globalCompositeOperation = 'color-dodge';
+    ctx.fillStyle = `rgb(${add.join(',')})`;
+    ctx.fillRect(0, 0, W, H);
+  }
   ctx.globalCompositeOperation = 'destination-in';
   const h = ctx.createLinearGradient(0, 0, W, 0);
   h.addColorStop(0, 'rgba(0,0,0,0)');
@@ -43,9 +51,8 @@ export function drawFaded(canvas, img, maxW = 900) {
 export function createRack(stage, track, opts = {}) {
   const {
     onIndexChange = () => {},
-    onProgress = () => {},
     onTap = () => {},
-    onTone = () => {},
+    background = null, // [r, g, b] de la página: las fotos se aclaran hasta ese tono
     reducedMotion = false,
   } = opts;
 
@@ -84,7 +91,7 @@ export function createRack(stage, track, opts = {}) {
       hang.className = 'slide-hang';
       const card = document.createElement('div');
       card.className = 'slide-card';
-      const s = { fig, hang, card, hasBack: !!item.back, back: false, hidden: false, tones: {}, faces: {}, faceList: [], active: false, flipTimer: 0 };
+      const s = { fig, hang, card, hasBack: !!item.back, back: false, hidden: false, faces: {}, faceList: [], active: false, flipTimer: 0 };
       s.faces.front = makeFace(item.front, item.alt, s, 'front');
       s.faces.front.classList.add('is-shown');
       card.append(s.faces.front);
@@ -127,12 +134,12 @@ export function createRack(stage, track, opts = {}) {
     canvas.setAttribute('aria-label', alt);
     const img = new Image();
     img.decoding = 'async';
+    let tone; // color del fondo de esta foto (se mide una sola vez)
     const paint = () => {
       const target = Math.ceil(slide.fig.offsetWidth * Math.min(window.devicePixelRatio || 1, 3));
-      drawFaded(canvas, img, Math.max(600, target));
+      if (background && tone === undefined) tone = sampleTone(img);
+      drawFaded(canvas, img, Math.max(600, target), tone && { from: tone, to: background });
       canvas.classList.add('is-loaded');
-      slide.tones[face] = slide.tones[face] || sampleTone(img);
-      onTone();
     };
     img.addEventListener('load', () => { if (slide.active) paint(); }, { once: true });
     slide.faceList.push({
@@ -148,7 +155,7 @@ export function createRack(stage, track, opts = {}) {
     return canvas;
   }
 
-  // Color del fondo de la foto (promedio de los bordes) para fundir la página con ella.
+  // Color del fondo de la foto (promedio de los bordes) para igualarlo con el de la página.
   function sampleTone(img) {
     try {
       const w = 24, h = 32;
@@ -166,26 +173,8 @@ export function createRack(stage, track, opts = {}) {
       }
       return [r / n, g / n, b / n];
     } catch {
-      return null; // imagen de otro dominio sin CORS: se usa el tono por defecto
+      return null; // imagen de otro dominio sin CORS: se muestra tal cual
     }
-  }
-
-  function toneOf(i) {
-    const s = slides[i];
-    if (!s) return null;
-    return (s.back && s.tones.back) || s.tones.front || null;
-  }
-
-  function toneAt(p) {
-    const n = slides.length;
-    if (!n) return null;
-    const i0 = loop ? mod(Math.floor(p), n) : Math.max(0, Math.min(n - 1, Math.floor(p)));
-    const i1 = loop ? mod(i0 + 1, n) : Math.min(n - 1, i0 + 1);
-    p = loop ? i0 + (p - Math.floor(p)) : p;
-    const a = toneOf(i0), b = toneOf(i1) || a;
-    if (!a) return null;
-    const t = Math.max(0, Math.min(1, p - i0));
-    return a.map((v, k) => v + (b[k] - v) * t);
   }
 
   function measure() {
@@ -217,7 +206,6 @@ export function createRack(stage, track, opts = {}) {
       s.fig.style.zIndex = String(100 - Math.round(ad * 10));
       s.hang.style.transform = `rotate(${(theta * (1 - 0.3 * k)).toFixed(3)}deg)`;
     }
-    onProgress(loop ? mod(pos, slides.length) : pos);
   }
 
   // ---------- Física ----------
@@ -320,7 +308,6 @@ export function createRack(stage, track, opts = {}) {
       thetaV += 16 * dir;
     }
     kick();
-    onTone();
     return s.back;
   }
 
@@ -406,7 +393,6 @@ export function createRack(stage, track, opts = {}) {
     isBack: i => !!slides[i]?.back,
     hasBack: i => !!slides[i]?.hasBack,
     face: i => (slides[i] ? (slides[i].back ? slides[i].faces.back : slides[i].faces.front) : null),
-    toneAt,
     get index() { return cur(); },
     get count() { return slides.length; },
     get loops() { return loop; },

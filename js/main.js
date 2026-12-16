@@ -17,7 +17,7 @@ const el = {
   sizeChip: $('#sizeChip'), sizeChipLabel: $('#sizeChipLabel'),
   stage: $('#stage'), track: $('#track'), prev: $('#prevBtn'), next: $('#nextBtn'),
   hint: $('#hint'), faceTag: $('#faceTag'), faceTagText: $('#faceTagText'),
-  stageMsg: $('#stageMsg'), progress: $('#progressBar'),
+  stageMsg: $('#stageMsg'), dots: $('#dots'), countLabel: $('#countLabel'),
   badge: $('#pBadge'), name: $('#pName'), price: $('#pPrice'), was: $('#pWas'), meta: $('#pMeta'),
   prices: $('#pPrices'), off: $('#pOff'),
   swatch: $('#pSwatch'), color: $('#pColor'), note: $('#pNote'),
@@ -40,51 +40,23 @@ const state = {
 };
 const current = () => state.products[state.index];
 
+// Fondo de la página (--bg). Las fotos se aclaran hasta este tono al dibujarlas.
+const PAGE_BG = [244, 244, 243];
+
 const rack = createRack(el.stage, el.track, {
   reducedMotion,
+  background: PAGE_BG,
   onIndexChange(i, dir) {
     state.index = i;
     renderProduct(dir);
     if (dir) hideHint();
   },
-  onProgress(pos) {
-    el.progress.style.transform = `translateX(${(pos * 100).toFixed(3)}%)`;
-    tonePos = pos;
-    requestTone();
-  },
-  onTone: () => requestTone(),
   onTap(i) {
     hideHint();
     rack.flip(i);
     renderFaceTag();
   },
 });
-
-// ---------- Tono de fondo ----------
-// La página toma el color del fondo de la foto actual y lo mezcla al deslizar.
-const DEFAULT_TONE = [226, 226, 224];
-const tone = [...DEFAULT_TONE];
-const themeMeta = document.querySelector('meta[name="theme-color"]');
-let tonePos = 0, toneRaf = 0;
-
-function requestTone() {
-  if (!toneRaf) toneRaf = requestAnimationFrame(stepTone);
-}
-
-function stepTone() {
-  toneRaf = 0;
-  const target = rack.toneAt(tonePos) || DEFAULT_TONE;
-  let done = true;
-  for (let k = 0; k < 3; k++) {
-    const diff = target[k] - tone[k];
-    if (Math.abs(diff) < 0.25) tone[k] = target[k];
-    else { tone[k] += diff * (reducedMotion ? 1 : 0.14); done = false; }
-  }
-  const css = `rgb(${tone.map(Math.round).join(',')})`;
-  document.documentElement.style.setProperty('--bg', css);
-  themeMeta.content = css;
-  if (!done) requestTone();
-}
 
 // ---------- Inicio ----------
 init();
@@ -121,7 +93,6 @@ async function init() {
   renderCats(tabs);
   // con campaña activa se entra directo a Ofertas
   selectCategory(hasSale && saleLive(settings) ? SALE_ID : categories[0].id, false);
-  setTimeout(hideHint, 5500);
 }
 
 function showStageMsg(text) {
@@ -132,6 +103,23 @@ function showStageMsg(text) {
 }
 
 // ---------- Catálogo ----------
+// Tarjetas de sección: foto, nombre y, en la activa, cuántas prendas hay.
+const TAG_ICON = '<svg class="cat-pic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.6 3.5H20a.5.5 0 0 1 .5.5v7.4a2 2 0 0 1-.6 1.4l-7.2 7.2a2 2 0 0 1-2.8 0l-5.9-5.9a2 2 0 0 1 0-2.8l7.2-7.2a2 2 0 0 1 1.4-.6Z"/><circle cx="16.6" cy="7.4" r="1.3"/><path d="M8.6 12.2l3.2 3.2M11 9.8l3.2 3.2"/></svg>';
+
+function catPicture(c) {
+  if (c.sale) {
+    const t = document.createElement('template');
+    t.innerHTML = TAG_ICON;
+    return t.content.firstChild;
+  }
+  const img = new Image();
+  img.className = c.image ? 'cat-pic' : 'cat-pic is-photo';
+  img.alt = '';
+  img.decoding = 'async';
+  img.src = c.image || state.store.products.find(p => p.category === c.id)?.colors[0].images.front || '';
+  return img;
+}
+
 function renderCats(cats) {
   el.cats.replaceChildren(...cats.map(c => {
     const b = document.createElement('button');
@@ -139,7 +127,13 @@ function renderCats(cats) {
     b.className = c.sale ? 'cat is-sale' : 'cat';
     b.setAttribute('role', 'tab');
     b.dataset.id = c.id;
-    b.textContent = c.label;
+    const name = document.createElement('span');
+    name.textContent = c.label;
+    const count = document.createElement('span');
+    count.className = 'cat-count';
+    count.setAttribute('aria-hidden', 'true');
+    count.textContent = state.store.products.filter(p => (c.sale ? isOnSale(p) : p.category === c.id)).length;
+    b.append(catPicture(c), name, count);
     b.addEventListener('click', () => selectCategory(c.id, true));
     return b;
   }));
@@ -179,7 +173,9 @@ function listFor(id) {
 function showList(list, startIndex, intro) {
   state.products = list;
   el.total.textContent = pad(list.length);
-  el.progress.style.width = `${100 / Math.max(1, list.length)}%`;
+  el.countLabel.textContent = state.category === SALE_ID ? 'Ofertas'
+    : state.store.categories.find(c => c.id === state.category)?.label ?? '';
+  el.dots.replaceChildren(...list.slice(0, MAX_DOTS).map(() => document.createElement('span')));
   const empty = !list.length;
   el.stageMsg.hidden = !empty;
   if (empty) el.stageMsg.textContent = `No hay prendas en talla ${state.sizeFilter} en esta sección. Toca «Talla ${state.sizeFilter} ✕» arriba para ver todas.`;
@@ -189,6 +185,19 @@ function showList(list, startIndex, intro) {
     const img = imagesFor(p);
     return { front: img.front, back: img.back, alt: p.name };
   }), startIndex, { intro });
+}
+
+// Rayitas de avance: hasta 7. Con más prendas, la marcada se queda en el centro
+// mientras haya más a los lados (las de la orilla salen chiquitas).
+const MAX_DOTS = 7;
+function renderDots() {
+  const n = state.products.length, i = state.index;
+  const mid = Math.floor(MAX_DOTS / 2);
+  const first = Math.max(0, Math.min(i - mid, n - MAX_DOTS));
+  [...el.dots.children].forEach((d, k) => {
+    d.className = k === i - first ? 'is-on'
+      : (k === 0 && first > 0) || (k === MAX_DOTS - 1 && first + MAX_DOTS < n) ? 'is-edge' : '';
+  });
 }
 
 // Fotos de la talla que se está viendo: si esa talla es otra unidad con fotos
@@ -298,6 +307,7 @@ function renderProduct(dir = 0) {
   const color = p.colors[0];
 
   el.cur.textContent = pad(state.index + 1);
+  renderDots();
   el.prev.disabled = !rack.loops && state.index === 0;
   el.next.disabled = !rack.loops && state.index === state.products.length - 1;
 
@@ -404,7 +414,6 @@ function renderFaceTag() {
 
 // ---------- Acciones ----------
 function bindUi() {
-  el.stage.addEventListener('pointerdown', hideHint, { once: true });
   el.sizeChip.addEventListener('click', () => setSizeFilter(null));
   el.prev.addEventListener('click', () => rack.prev());
   el.next.addEventListener('click', () => rack.next());

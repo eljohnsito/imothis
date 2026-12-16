@@ -7,11 +7,11 @@
     "whatsapp": "573135511501"
   },
   "categories": [
-    { "id": "polos", "label": "Polos", "sizes": ["S", "M", "L", "XL", "XXL"] },
-    { "id": "gorras", "label": "Gorras", "sizes": ["Única"] },
-    { "id": "esqueletos", "label": "Esqueletos", "sizes": ["S", "M", "L", "XL"] },
-    { "id": "pantalones", "label": "Pantalones", "sizes": ["28", "32", "34", "36"] },
-    { "id": "bermudas", "label": "Bermudas", "sizes": ["30", "32", "34", "36"] }
+    { "id": "polos", "label": "Polos", "sizes": ["S", "M", "L", "XL", "XXL"], "image": "PRENDAS/CATEGORIAS/polos.png" },
+    { "id": "gorras", "label": "Gorras", "sizes": ["Única"], "image": "PRENDAS/CATEGORIAS/gorras.png" },
+    { "id": "esqueletos", "label": "Esqueletos", "sizes": ["S", "M", "L", "XL"], "image": "PRENDAS/CATEGORIAS/esqueletos.png" },
+    { "id": "pantalones", "label": "Pantalones", "sizes": ["28", "32", "34", "36"], "image": "PRENDAS/CATEGORIAS/pantalones.png" },
+    { "id": "bermudas", "label": "Bermudas", "sizes": ["30", "32", "34", "36"], "image": "PRENDAS/CATEGORIAS/bermudas.png" }
   ],
   "products": [
     {
